@@ -131,7 +131,9 @@ fun WatchScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
                 )
-                trailing?.invoke()
+                if (trailing != null) {
+                    trailing()
+                }
             }
         }
         Column(modifier = Modifier.weight(1f).fillMaxWidth(), content = content)
@@ -153,7 +155,9 @@ fun NavRow(
         onClick = onClick,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            leading?.invoke()
+            if (leading != null) {
+                leading()
+            }
             Column(modifier = Modifier.weight(1f).padding(start = if (leading != null) 8.dp else 0.dp)) {
                 Text(text = title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!subtitle.isNullOrBlank()) {
