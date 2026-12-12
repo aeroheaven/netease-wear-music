@@ -85,9 +85,6 @@ fun NcmApp(repo: NcmRepository, prefs: Prefs) {
     var loggedIn by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    var loginLoading by remember { mutableStateOf(false) }
-    var loginError by remember { mutableStateOf<String?>(null) }
-
     var playlistsTitle by remember { mutableStateOf("") }
     var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
     var playlistsLoading by remember { mutableStateOf(false) }
@@ -185,35 +182,12 @@ fun NcmApp(repo: NcmRepository, prefs: Prefs) {
         }
     }
 
-    fun doLogin(action: suspend () -> Unit) {
-        loginLoading = true
-        loginError = null
-        scope.launch {
-            try {
-                action()
-                loggedIn = true
-                runCatching { repo.refreshProfile() }
-                nav.reset(Screen.Home)
-            } catch (t: Throwable) {
-                loginError = t.message ?: "登录失败"
-            } finally {
-                loginLoading = false
-            }
-        }
-    }
-
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         when (val screen = nav.current) {
-            Screen.Login -> LoginScreen(
-                loading = loginLoading,
-                error = loginError,
-                onPasswordLogin = { phone, password ->
-                    doLogin { repo.login(phone, password) }
-                },
-                onCookieLogin = { cookie ->
-                    doLogin { repo.loginWithCookie(cookie) }
-                },
-            )
+            Screen.Login -> LoginScreen(repo = repo) {
+                loggedIn = true
+                nav.reset(Screen.Home)
+            }
 
             Screen.Home -> HomeScreen(
                 nickname = prefs.nickname,

@@ -117,6 +117,8 @@ fn dispatch(method: &str, args: &Value) -> String {
                 client.login_captcha(&s("phone"), &s("captcha"), &country)?
             }
             "account" => client.account()?,
+            "qrCreate" => client.qr_create()?,
+            "qrCheck" => client.qr_check(&s("key"))?,
             "userPlaylists" => client.user_playlists(&s("uid"))?,
             "playlistDetail" => client.playlist_detail(&s("id"))?,
             "songUrl" => {

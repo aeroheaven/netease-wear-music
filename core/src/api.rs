@@ -341,6 +341,26 @@ impl NcmClient {
         self.weapi("/weapi/w/nuser/account/get", Map::new())
     }
 
+    /// 生成扫码登录用的 unikey
+    ///
+    /// 返回 `{"code":200,"unikey":"..."}`，二维码内容为
+    /// `https://music.163.com/login?codekey=<unikey>`。
+    pub fn qr_create(&mut self) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("type".to_string(), json!("1"));
+        self.weapi("/weapi/login/qrcode/unikey", params)
+    }
+
+    /// 轮询扫码状态
+    ///
+    /// `800` 过期 / `801` 等待扫码 / `802` 已扫码待确认 / `803` 登录成功（同时下发 MUSIC_U）
+    pub fn qr_check(&mut self, key: &str) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("key".to_string(), json!(key));
+        params.insert("type".to_string(), json!("1"));
+        self.weapi("/weapi/login/qrcode/client/login", params)
+    }
+
     // ------------------------------------------------------------------ 音乐
 
     pub fn user_playlists(&mut self, uid: &str) -> Result<Value> {

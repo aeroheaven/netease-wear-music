@@ -103,6 +103,29 @@ class NcmRepository(private val prefs: Prefs) {
         refreshProfile()
     }
 
+    /** 申请一个扫码登录用的 unikey */
+    suspend fun qrCreate(): String {
+        val data = call("qrCreate")
+        requireOk(data)
+        return data.optString("unikey").ifBlank { throw NcmException("没能拿到二维码 key") }
+    }
+
+    /**
+     * 轮询扫码状态。
+     *
+     * 返回 800 过期 / 801 等待扫码 / 802 已扫码待确认 / 803 登录成功。
+     * 803 时会自动同步 cookie 与账号信息。
+     */
+    suspend fun qrCheck(key: String): Int {
+        val data = call("qrCheck") { put("key", key) }
+        val code = data.optInt("code", 801)
+        if (code == 803) {
+            syncCookie()
+            refreshProfile()
+        }
+        return code
+    }
+
     suspend fun logout() {
         runCatching { call("logout") }
         prefs.clear()
