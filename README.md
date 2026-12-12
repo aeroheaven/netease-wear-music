@@ -75,6 +75,20 @@ cd ..
 
 推送到 `main` 自动构建，在 Actions 页面下载 `netease-wear-music-debug` 产物即可。
 
+## 签名
+
+仓库里带了一个**固定签名密钥** `keystore/ncm-wear.jks`（alias `ncmwear`，口令 `ncmwear2026`，有效期到 2056 年），
+debug 与 release 都用它签名，所以每次 CI 产物签名一致，可以直接覆盖安装升级，不用先卸载。
+
+证书指纹（可用 `keytool -printcert -jarfile app-debug.apk` 自行核对）：
+
+```
+SHA1:   44:88:E5:CA:40:31:B7:66:1D:39:AA:B4:21:32:80:65:E1:91:F6:AA
+SHA256: 51:F8:B4:0C:11:A8:3D:B8:D7:25:A2:AA:70:87:AA:69:CE:99:48:33:79:68:F3:F2:92:33:11:20:8E:36:46:E1
+```
+
+> 这是公开仓库的自用分发密钥，任何拿到仓库的人都能签出同名应用 —— 不要用它保护任何敏感数据。
+
 ## 安装
 
 ```bash

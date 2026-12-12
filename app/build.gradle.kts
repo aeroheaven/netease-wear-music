@@ -19,8 +19,8 @@ android {
         // Android 8.0 / Wear OS 2 起
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.1.1"
 
         ndk {
             // 覆盖目前主流手表 SoC
@@ -28,13 +28,30 @@ android {
         }
     }
 
+    // 固定签名。
+    //
+    // 默认的 debug 签名用的是 runner 上临时生成的 ~/.android/debug.keystore，
+    // 每次 CI 构建的签名都不一样，装第二次会报 INSTALL_FAILED_UPDATE_INCOMPATIBLE。
+    // 这里把密钥随仓库固定下来，保证所有产物签名一致、可以覆盖升级。
+    // 公开仓库 + 个人自用分发，密钥是公开的，不用于任何商店。
+    signingConfigs {
+        create("fixed") {
+            storeFile = rootProject.file("keystore/ncm-wear.jks")
+            storePassword = "ncmwear2026"
+            keyAlias = "ncmwear"
+            keyPassword = "ncmwear2026"
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("fixed")
         }
         release {
-            // 侧载用：直接沿用 debug 签名，避免仓库里放密钥
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("fixed")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

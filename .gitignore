@@ -13,3 +13,6 @@ captures/
 !debug.keystore
 core/target/
 app/src/main/jniLibs/
+
+# 固定签名密钥（公开项目，随仓库分发）
+!keystore/ncm-wear.jks
