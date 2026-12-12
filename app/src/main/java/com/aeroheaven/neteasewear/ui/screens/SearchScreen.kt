@@ -35,7 +35,7 @@ fun SearchScreen(
     results: List<Song>,
     error: String?,
     currentSongId: Long?,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     onSearch: () -> Unit,
     onPlay: (Song) -> Unit,
 ) {

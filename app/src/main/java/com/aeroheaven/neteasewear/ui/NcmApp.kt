@@ -3,6 +3,8 @@ package com.aeroheaven.neteasewear.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -19,20 +21,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aeroheaven.neteasewear.data.Comment
 import com.aeroheaven.neteasewear.data.NcmRepository
 import com.aeroheaven.neteasewear.data.Playlist
 import com.aeroheaven.neteasewear.data.Prefs
 import com.aeroheaven.neteasewear.data.Song
 import com.aeroheaven.neteasewear.player.PlayerHolder
+import com.aeroheaven.neteasewear.ui.components.BottomBar
 import com.aeroheaven.neteasewear.ui.components.LoadingBox
+import com.aeroheaven.neteasewear.ui.components.MainTab
+import com.aeroheaven.neteasewear.ui.components.MiniPlayer
+import com.aeroheaven.neteasewear.ui.screens.CommentsScreen
 import com.aeroheaven.neteasewear.ui.screens.HomeScreen
 import com.aeroheaven.neteasewear.ui.screens.LoginScreen
 import com.aeroheaven.neteasewear.ui.screens.LyricsScreen
 import com.aeroheaven.neteasewear.ui.screens.PlayerScreen
 import com.aeroheaven.neteasewear.ui.screens.PlaylistListScreen
+import com.aeroheaven.neteasewear.ui.screens.RankEntry
 import com.aeroheaven.neteasewear.ui.screens.SearchScreen
 import com.aeroheaven.neteasewear.ui.screens.SettingsScreen
 import com.aeroheaven.neteasewear.ui.screens.SongListScreen
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
@@ -41,17 +51,22 @@ import top.yukonga.miuix.kmp.basic.Text
 sealed interface Screen {
     data object Login : Screen
     data object Home : Screen
-    data object MyPlaylists : Screen
-    data object RecommendPlaylists : Screen
-    data object DailyRecommend : Screen
     data object Search : Screen
-    data object Settings : Screen
+    data object Mine : Screen
     data object Player : Screen
     data object Lyrics : Screen
+    data object Comments : Screen
     data object Songs : Screen
+    data object Playlists : Screen
 }
 
-/** 极简返回栈 */
+/** 网易云官方的三个榜单 id */
+private val RANKS = listOf(
+    RankEntry(3778678L, "热歌榜", "云音乐官方 TOP 排行"),
+    RankEntry(19723756L, "飙升榜", "每天更新，升得最快"),
+    RankEntry(3779629L, "新歌榜", "最新上架的单曲"),
+)
+
 private class Nav {
     private val stack = mutableStateListOf<Screen>()
     var current by mutableStateOf<Screen>(Screen.Home)
@@ -77,7 +92,12 @@ private class Nav {
 }
 
 @Composable
-fun NcmApp(repo: NcmRepository, prefs: Prefs) {
+fun NcmApp(
+    repo: NcmRepository,
+    prefs: Prefs,
+    uiScale: Float = 1f,
+    onUiScaleChange: (Float) -> Unit = {},
+) {
     val scope = rememberCoroutineScope()
     val nav = remember { Nav() }
 
@@ -85,19 +105,31 @@ fun NcmApp(repo: NcmRepository, prefs: Prefs) {
     var loggedIn by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    var playlistsTitle by remember { mutableStateOf("") }
-    var playlists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
-    var playlistsLoading by remember { mutableStateOf(false) }
-    var playlistsError by remember { mutableStateOf<String?>(null) }
+    // 首页
+    var homeLoading by remember { mutableStateOf(false) }
+    var homeError by remember { mutableStateOf<String?>(null) }
+    var dailySongs by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var hotSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var homePlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
 
+    // 歌单 / 榜单详情
     var songsTitle by remember { mutableStateOf("") }
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var songsLoading by remember { mutableStateOf(false) }
     var songsError by remember { mutableStateOf<String?>(null) }
 
+    var playlistsTitle by remember { mutableStateOf("推荐歌单") }
+
+    // 评论区
+    var comments by remember { mutableStateOf<List<Comment>>(emptyList()) }
+    var commentsLoading by remember { mutableStateOf(false) }
+    var commentsError by remember { mutableStateOf<String?>(null) }
+
+    // 歌词
     var lyric by remember { mutableStateOf<String?>(null) }
     var lyricLoading by remember { mutableStateOf(false) }
 
+    // 搜索
     var keyword by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<Song>>(emptyList()) }
     var searchLoading by remember { mutableStateOf(false) }
@@ -115,15 +147,6 @@ fun NcmApp(repo: NcmRepository, prefs: Prefs) {
         }
     }
 
-    // 启动：恢复登录态
-    LaunchedEffect(Unit) {
-        loggedIn = runCatching { repo.init() }.getOrDefault(false)
-        if (loggedIn) runCatching { repo.refreshProfile() }
-        nav.reset(if (loggedIn) Screen.Home else Screen.Login)
-        booting = false
-    }
-
-    // 提示自动消失
     LaunchedEffect(message) {
         if (message != null) {
             delay(2600)
@@ -131,25 +154,42 @@ fun NcmApp(repo: NcmRepository, prefs: Prefs) {
         }
     }
 
-    BackHandler(enabled = nav.canGoBack) { nav.pop() }
-
     fun toast(text: String) {
         message = text
     }
 
-    fun loadPlaylists(title: String, loader: suspend () -> List<Playlist>) {
-        playlistsTitle = title
-        playlists = emptyList()
-        playlistsError = null
-        playlistsLoading = true
-        nav.push(Screen.MyPlaylists)
+    fun loadHome() {
+        homeLoading = true
+        homeError = null
         scope.launch {
-            runCatching { loader() }
-                .onSuccess { playlists = it }
-                .onFailure { playlistsError = it.message ?: "加载失败" }
-            playlistsLoading = false
+            coroutineScope {
+                val daily = async { runCatching { repo.recommendSongs() }.getOrDefault(emptyList()) }
+                val hot = async {
+                    runCatching { repo.playlistDetail(RANKS.first().id).second }.getOrDefault(emptyList())
+                }
+                val rec = async { runCatching { repo.recommendPlaylists() }.getOrDefault(emptyList()) }
+                dailySongs = daily.await()
+                hotSongs = hot.await()
+                homePlaylists = rec.await()
+            }
+            if (dailySongs.isEmpty() && hotSongs.isEmpty() && homePlaylists.isEmpty()) {
+                homeError = "首页数据加载失败"
+            }
+            homeLoading = false
         }
     }
+
+    LaunchedEffect(Unit) {
+        loggedIn = runCatching { repo.init() }.getOrDefault(false)
+        if (loggedIn) {
+            runCatching { repo.refreshProfile() }
+            loadHome()
+        }
+        nav.reset(if (loggedIn) Screen.Home else Screen.Login)
+        booting = false
+    }
+
+    BackHandler(enabled = nav.canGoBack) { nav.pop() }
 
     fun loadSongs(title: String, loader: suspend () -> List<Song>) {
         songsTitle = title
@@ -182,43 +222,106 @@ fun NcmApp(repo: NcmRepository, prefs: Prefs) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        when (val screen = nav.current) {
+    fun openComments() {
+        val song = playerState.current ?: return
+        comments = emptyList()
+        commentsError = null
+        commentsLoading = true
+        nav.push(Screen.Comments)
+        scope.launch {
+            runCatching { repo.comments(song.id, 0, 40) }
+                .onSuccess { comments = it }
+                .onFailure { commentsError = it.message ?: "评论加载失败" }
+            commentsLoading = false
+        }
+    }
+
+    @Composable
+    fun renderScreen() {
+        when (nav.current) {
             Screen.Login -> LoginScreen(repo = repo) {
                 loggedIn = true
                 nav.reset(Screen.Home)
+                loadHome()
             }
 
             Screen.Home -> HomeScreen(
                 nickname = prefs.nickname,
+                loading = homeLoading,
+                error = homeError,
+                dailySongs = dailySongs,
+                hotSongs = hotSongs,
+                playlists = homePlaylists,
+                ranks = RANKS,
                 nowPlaying = playerState,
-                onOpenPlayer = { nav.push(Screen.Player) },
-                onTogglePlay = { PlayerHolder.toggle() },
-                onDailyRecommend = {
-                    loadSongs("每日推荐") { repo.recommendSongs() }
+                onOpenDaily = { loadSongs("每日推荐") { repo.recommendSongs() } },
+                onOpenRank = { rank -> loadSongs(rank.name) { repo.playlistDetail(rank.id).second } },
+                onOpenPlaylist = { playlist ->
+                    loadSongs(playlist.name) { repo.playlistDetail(playlist.id).second }
                 },
-                onMyPlaylists = {
-                    loadPlaylists("我的歌单") { repo.userPlaylists() }
+                onMorePlaylists = {
+                    playlistsTitle = "推荐歌单"
+                    nav.push(Screen.Playlists)
                 },
-                onRecommendPlaylists = {
-                    loadPlaylists("推荐歌单") { repo.recommendPlaylists() }
-                },
-                onSearch = { nav.push(Screen.Search) },
-                onSettings = { nav.push(Screen.Settings) },
+                onPlaySong = { song -> playSong(song, hotSongs.ifEmpty { dailySongs }) },
+                onRetry = { loadHome() },
             )
 
-            Screen.MyPlaylists, Screen.RecommendPlaylists -> PlaylistListScreen(
+            Screen.Search -> SearchScreen(
+                keyword = keyword,
+                onKeywordChange = { keyword = it },
+                loading = searchLoading,
+                results = searchResults,
+                error = searchError,
+                currentSongId = playerState.current?.id,
+                onSearch = {
+                    if (keyword.isNotBlank()) {
+                        searchLoading = true
+                        searchError = null
+                        scope.launch {
+                            runCatching { repo.search(keyword) }
+                                .onSuccess { searchResults = it }
+                                .onFailure { searchError = it.message ?: "搜索失败" }
+                            searchLoading = false
+                        }
+                    }
+                },
+                onPlay = { song -> playSong(song, searchResults) },
+            )
+
+            Screen.Mine -> SettingsScreen(
+                nickname = prefs.nickname,
+                uid = prefs.uid,
+                avatar = prefs.avatar,
+                quality = quality,
+                uiScale = uiScale,
+                onQualityChange = {
+                    quality = it
+                    prefs.quality = it
+                    toast("音质已切换为 ${Prefs.QUALITY_LABELS[it] ?: it}")
+                },
+                onUiScaleChange = onUiScaleChange,
+                onLogout = {
+                    scope.launch {
+                        repo.logout()
+                        loggedIn = false
+                        nav.reset(Screen.Login)
+                    }
+                },
+            )
+
+            Screen.Playlists -> PlaylistListScreen(
                 title = playlistsTitle,
-                playlists = playlists,
-                loading = playlistsLoading,
-                error = playlistsError,
+                playlists = homePlaylists,
+                loading = false,
+                error = null,
                 onBack = { nav.pop() },
                 onOpen = { playlist ->
                     loadSongs(playlist.name) { repo.playlistDetail(playlist.id).second }
                 },
             )
 
-            Screen.Songs, Screen.DailyRecommend -> SongListScreen(
+            Screen.Songs -> SongListScreen(
                 title = songsTitle,
                 songs = songs,
                 loading = songsLoading,
@@ -247,6 +350,7 @@ fun NcmApp(repo: NcmRepository, prefs: Prefs) {
                         lyricLoading = false
                     }
                 },
+                onComments = { openComments() },
                 onLike = {
                     val song = playerState.current
                     if (song == null) {
@@ -269,52 +373,51 @@ fun NcmApp(repo: NcmRepository, prefs: Prefs) {
                 onBack = { nav.pop() },
             )
 
-            Screen.Search -> SearchScreen(
-                keyword = keyword,
-                onKeywordChange = { keyword = it },
-                loading = searchLoading,
-                results = searchResults,
-                error = searchError,
-                currentSongId = playerState.current?.id,
-                onBack = { nav.pop() },
-                onSearch = {
-                    if (keyword.isBlank()) return@SearchScreen
-                    searchLoading = true
-                    searchError = null
-                    scope.launch {
-                        runCatching { repo.search(keyword) }
-                            .onSuccess { searchResults = it }
-                            .onFailure { searchError = it.message ?: "搜索失败" }
-                        searchLoading = false
-                    }
-                },
-                onPlay = { song -> playSong(song, searchResults) },
-            )
-
-            Screen.Settings -> SettingsScreen(
-                nickname = prefs.nickname,
-                uid = prefs.uid,
-                avatar = prefs.avatar,
-                quality = quality,
-                onQualityChange = {
-                    quality = it
-                    prefs.quality = it
-                    toast("音质已切换为 ${Prefs.QUALITY_LABELS[it] ?: it}")
-                },
-                onLogout = {
-                    scope.launch {
-                        repo.logout()
-                        loggedIn = false
-                        nav.reset(Screen.Login)
-                    }
-                },
+            Screen.Comments -> CommentsScreen(
+                title = playerState.current?.name.orEmpty(),
+                total = comments.size,
+                comments = comments,
+                loading = commentsLoading,
+                error = commentsError,
                 onBack = { nav.pop() },
             )
         }
+    }
 
-        if (booting) {
-            LoadingBox(text = "正在加载…")
+    val isMain = nav.current == Screen.Home || nav.current == Screen.Search || nav.current == Screen.Mine
+    val mainTab = when (nav.current) {
+        Screen.Search -> MainTab.Search
+        Screen.Mine -> MainTab.Mine
+        else -> MainTab.Home
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        if (isMain) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.weight(1f)) { renderScreen() }
+                MiniPlayer(
+                    state = playerState,
+                    onOpen = { nav.push(Screen.Player) },
+                    onToggle = { PlayerHolder.toggle() },
+                )
+                BottomBar(
+                    current = mainTab,
+                    onSelect = { tab ->
+                        nav.reset(
+                            when (tab) {
+                                MainTab.Home -> Screen.Home
+                                MainTab.Search -> Screen.Search
+                                MainTab.Mine -> Screen.Mine
+                            },
+                        )
+                    },
+                )
+            }
+        } else {
+            renderScreen()
         }
+
+        if (booting) LoadingBox(text = "正在加载…")
 
         message?.let { text ->
             Box(
@@ -323,10 +426,7 @@ fun NcmApp(repo: NcmRepository, prefs: Prefs) {
             ) {
                 Card(
                     cornerRadius = 12.dp,
-                    insideMargin = androidx.compose.foundation.layout.PaddingValues(
-                        horizontal = 12.dp,
-                        vertical = 6.dp,
-                    ),
+                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     Text(text = text, fontSize = 9.sp, color = Color(0xFFF2F2F4))
                 }

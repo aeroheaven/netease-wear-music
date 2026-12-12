@@ -341,6 +341,21 @@ impl NcmClient {
         self.weapi("/weapi/w/nuser/account/get", Map::new())
     }
 
+    /// 歌曲评论
+    ///
+    /// 接口形如 `/weapi/v1/resource/comments/R_SO_4_<songId>`，
+    /// 返回 `{total, more, hotComments:[...], comments:[...]}`。
+    pub fn comments(&mut self, song_id: &str, offset: u32, limit: u32) -> Result<Value> {
+        let rid = format!("R_SO_4_{song_id}");
+        let path = format!("/weapi/v1/resource/comments/{rid}");
+        let mut params = Map::new();
+        params.insert("rid".to_string(), json!(rid));
+        params.insert("offset".to_string(), json!(offset.to_string()));
+        params.insert("limit".to_string(), json!(limit.to_string()));
+        params.insert("total".to_string(), json!("true"));
+        self.weapi(&path, params)
+    }
+
     /// 生成扫码登录用的 unikey
     ///
     /// 返回 `{"code":200,"unikey":"..."}`，二维码内容为

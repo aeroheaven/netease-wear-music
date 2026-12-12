@@ -28,4 +28,16 @@ data class Profile(
     val avatar: String,
 )
 
+/** 一条评论 */
+data class Comment(
+    val id: Long,
+    val nickname: String,
+    val avatar: String,
+    val content: String,
+    val likedCount: Int,
+    val time: Long,
+    val hot: Boolean = false,
+    val replyTo: String? = null,
+)
+
 class NcmException(message: String) : Exception(message)

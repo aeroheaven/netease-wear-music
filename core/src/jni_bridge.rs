@@ -119,6 +119,7 @@ fn dispatch(method: &str, args: &Value) -> String {
             "account" => client.account()?,
             "qrCreate" => client.qr_create()?,
             "qrCheck" => client.qr_check(&s("key"))?,
+            "comments" => client.comments(&s("id"), num("offset", 0), num("limit", 30))?,
             "userPlaylists" => client.user_playlists(&s("uid"))?,
             "playlistDetail" => client.playlist_detail(&s("id"))?,
             "songUrl" => {

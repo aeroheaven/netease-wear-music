@@ -53,6 +53,7 @@ fun PlayerScreen(
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
     onLyrics: () -> Unit,
+    onComments: () -> Unit,
     onLike: () -> Unit,
 ) {
     val song = state.current
@@ -154,8 +155,9 @@ fun PlayerScreen(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(text = "歌词", onClick = onLyrics, minHeight = 30.dp)
-                TextButton(text = "喜欢", onClick = onLike, minHeight = 30.dp)
+                TextButton(text = "歌词", onClick = onLyrics, minHeight = 28.dp, minWidth = 40.dp)
+                TextButton(text = "评论", onClick = onComments, minHeight = 28.dp, minWidth = 40.dp)
+                TextButton(text = "喜欢", onClick = onLike, minHeight = 28.dp, minWidth = 40.dp)
             }
         }
     }

@@ -6,6 +6,10 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.aeroheaven.neteasewear.data.NcmRepository
 import com.aeroheaven.neteasewear.data.Prefs
@@ -33,8 +37,17 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            NcmTheme {
-                NcmApp(repo = repository, prefs = prefs)
+            var uiScale by remember { mutableStateOf(prefs.uiScale) }
+            NcmTheme(scale = uiScale) {
+                NcmApp(
+                    repo = repository,
+                    prefs = prefs,
+                    uiScale = uiScale,
+                    onUiScaleChange = {
+                        uiScale = it
+                        prefs.uiScale = it
+                    },
+                )
             }
         }
     }

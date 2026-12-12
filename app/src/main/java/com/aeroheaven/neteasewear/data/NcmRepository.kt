@@ -223,11 +223,28 @@ class NcmRepository(private val prefs: Prefs) {
     }
 
     suspend fun like(id: Long, like: Boolean) {
-        val data = call("like") {
             put("id", id.toString())
             put("like", like)
         }
         requireOk(data)
+    }
+
+    /**
+     * 歌曲评论。
+     *
+     * @return 热门评论在前（[Comment.hot] = true），随后是最新评论
+     */
+    suspend fun comments(songId: Long, offset: Int = 0, limit: Int = 30): List<Comment> {
+        val data = call("comments") {
+            put("id", songId.toString())
+            put("offset", offset)
+            put("limit", limit)
+        }
+        requireOk(data)
+        val result = ArrayList<Comment>()
+        data.optJSONArray("hotComments")?.toComments(hot = true, into = result)
+        data.optJSONArray("comments")?.toComments(hot = false, into = result)
+        return result
     }
 
     suspend fun scrobble(id: Long, sourceId: String = "") {
@@ -281,4 +298,25 @@ private fun JSONObject.toSong(): Song {
         durationMs = optLong("dt"),
         fee = optInt("fee"),
     )
+}
+
+private fun JSONArray.toComments(hot: Boolean, into: MutableList<Comment>) {
+    for (i in 0 until length()) {
+        val item = optJSONObject(i) ?: continue
+        val user = item.optJSONObject("user")
+        val beReplied = item.optJSONArray("beReplied")?.optJSONObject(0)
+            ?.optJSONObject("user")?.optString("nickname")
+        into.add(
+            Comment(
+                id = item.optLong("commentId"),
+                nickname = user?.optString("nickname").orEmpty().ifBlank { "匿名用户" },
+                avatar = user?.optString("avatarUrl").orEmpty(),
+                content = item.optString("content"),
+                likedCount = item.optInt("likedCount"),
+                time = item.optLong("time"),
+                hot = hot,
+                replyTo = beReplied?.takeIf { it.isNotBlank() },
+            ),
+        )
+    }
 }

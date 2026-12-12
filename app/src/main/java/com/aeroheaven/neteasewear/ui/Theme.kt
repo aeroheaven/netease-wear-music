@@ -1,7 +1,10 @@
 package com.aeroheaven.neteasewear.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -24,7 +27,10 @@ val SurfaceLow = Color(0xFF131316)
  * `smoothRounding = false` 走标准圆角，低端手表 GPU 更省。
  */
 @Composable
-fun NcmTheme(content: @Composable () -> Unit) {
+fun NcmTheme(scale: Float = 1f, content: @Composable () -> Unit) {
+    // 用缩放 Density 实现「整体比例」：dp 和 sp 一起变，布局不会错位
+    val base = LocalDensity.current
+    val scaled = remember(base, scale) { Density(base.density * scale, base.fontScale) }
     val colors = remember {
         darkColorScheme(
             primary = Accent,
@@ -39,8 +45,10 @@ fun NcmTheme(content: @Composable () -> Unit) {
         )
     }
     val styles = remember { watchTextStyles() }
-    MiuixTheme(colors = colors, textStyles = styles, smoothRounding = false) {
-        content()
+    CompositionLocalProvider(LocalDensity provides scaled) {
+        MiuixTheme(colors = colors, textStyles = styles, smoothRounding = false) {
+            content()
+        }
     }
 }
 

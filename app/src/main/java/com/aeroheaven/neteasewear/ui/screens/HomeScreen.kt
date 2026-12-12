@@ -1,135 +1,206 @@
 package com.aeroheaven.neteasewear.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aeroheaven.neteasewear.data.Playlist
+import com.aeroheaven.neteasewear.data.Song
 import com.aeroheaven.neteasewear.player.PlayerHolder
 import com.aeroheaven.neteasewear.ui.Accent
+import com.aeroheaven.neteasewear.ui.components.FeatureCard
+import com.aeroheaven.neteasewear.ui.components.LoadingBox
 import com.aeroheaven.neteasewear.ui.components.Muted
-import com.aeroheaven.neteasewear.ui.components.NavRow
+import com.aeroheaven.neteasewear.ui.components.PlaylistCard
 import com.aeroheaven.neteasewear.ui.components.RemoteImage
+import com.aeroheaven.neteasewear.ui.components.SectionHeader
+import com.aeroheaven.neteasewear.ui.components.SongRow
+import com.aeroheaven.neteasewear.ui.components.TopTabs
 import com.aeroheaven.neteasewear.ui.components.WatchScreen
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Favorites
-import top.yukonga.miuix.kmp.icon.extended.Music
-import top.yukonga.miuix.kmp.icon.extended.Pause
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.Playlist
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Settings
 
+data class RankEntry(val id: Long, val name: String, val subtitle: String)
+
+private val TABS = listOf("推荐", "歌单", "榜单")
+
+/**
+ * 首页，按手机版的信息层级重排：
+ *
+ * ```
+ * 推荐 | 歌单 | 榜单          ← 频道 tab
+ * [每日推荐][热歌榜][飙升榜]   ← 横滑大卡
+ * 推荐歌单 ›  [歌单][歌单][歌单]
+ * 近期云村热播
+ *   歌曲行…
+ * ```
+ *
+ * 手表尺寸不够时，用户可以在「我的 → 界面比例」里整体缩小。
+ */
 @Composable
 fun HomeScreen(
     nickname: String,
+    loading: Boolean,
+    error: String?,
+    dailySongs: List<Song>,
+    hotSongs: List<Song>,
+    playlists: List<Playlist>,
+    ranks: List<RankEntry>,
     nowPlaying: PlayerHolder.State,
-    onOpenPlayer: () -> Unit,
-    onTogglePlay: () -> Unit,
-    onDailyRecommend: () -> Unit,
-    onMyPlaylists: () -> Unit,
-    onRecommendPlaylists: () -> Unit,
-    onSearch: () -> Unit,
-    onSettings: () -> Unit,
+    onOpenDaily: () -> Unit,
+    onOpenRank: (RankEntry) -> Unit,
+    onOpenPlaylist: (Playlist) -> Unit,
+    onMorePlaylists: () -> Unit,
+    onPlaySong: (Song) -> Unit,
+    onRetry: () -> Unit,
 ) {
-    WatchScreen(title = if (nickname.isBlank()) "网易云音乐" else nickname) {
-        LazyColumn(
-            modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-            contentPadding = PaddingValues(vertical = 2.dp),
-        ) {
-            nowPlaying.current?.let { song ->
+    var tab by remember { mutableStateOf(0) }
+
+    WatchScreen {
+        TopTabs(tabs = TABS, selected = tab, onSelect = { tab = it })
+
+        when {
+            loading && dailySongs.isEmpty() && hotSongs.isEmpty() -> LoadingBox()
+
+            error != null && dailySongs.isEmpty() && hotSongs.isEmpty() -> Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(text = error, fontSize = 9.sp, color = Muted)
+                Text(
+                    text = "点击重试",
+                    fontSize = 9.sp,
+                    color = Accent,
+                    modifier = Modifier.clickable(onClick = onRetry).padding(top = 6.dp),
+                )
+            }
+
+            tab == 0 -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 4.dp),
+            ) {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 12.dp,
-                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                        onClick = onOpenPlayer,
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RemoteImage(
-                                url = song.cover,
-                                modifier = Modifier.size(28.dp),
-                                corner = 8.dp,
+                        item {
+                            FeatureCard(
+                                title = "每日推荐",
+                                subtitle = "今日限定好歌推荐",
+                                cover = dailySongs.firstOrNull()?.cover,
+                                onClick = onOpenDaily,
                             )
-                            androidx.compose.foundation.layout.Column(
-                                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                            ) {
-                                Text(
-                                    text = song.name,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = Accent,
-                                )
-                                Text(
-                                    text = song.artist,
-                                    fontSize = 9.sp,
-                                    color = Muted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            IconButton(onClick = onTogglePlay, minWidth = 32.dp, minHeight = 32.dp) {
-                                Icon(
-                                    imageVector = if (nowPlaying.playing) MiuixIcons.Pause else MiuixIcons.Play,
-                                    contentDescription = "播放/暂停",
-                                    tint = Accent,
-                                    modifier = Modifier.size(18.dp),
+                        }
+                        ranks.forEach { rank ->
+                            item(key = rank.id) {
+                                FeatureCard(
+                                    title = rank.name,
+                                    subtitle = rank.subtitle,
+                                    cover = hotSongs.firstOrNull()?.cover,
+                                    onClick = { onOpenRank(rank) },
                                 )
                             }
                         }
                     }
                 }
+
+                item { SectionHeader(title = "推荐歌单", action = "更多", onAction = onMorePlaylists) }
+
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(horizontal = 2.dp),
+                    ) {
+                        items(playlists.take(10), key = { it.id }) { playlist ->
+                            PlaylistCard(playlist) { onOpenPlaylist(playlist) }
+                        }
+                    }
+                }
+
+                item { SectionHeader(title = "近期云村热播") }
+
+                itemsIndexed(hotSongs.take(8), key = { _, song -> song.id }) { index, song ->
+                    SongRow(
+                        index = index,
+                        song = song,
+                        playing = song.id == nowPlaying.current?.id,
+                        onClick = { onPlaySong(song) },
+                    )
+                }
             }
 
-            item {
-                NavRow(
-                    title = "每日推荐",
-                    subtitle = "根据口味每天更新",
-                    leading = { Icon(MiuixIcons.Favorites, null, tint = Accent, modifier = Modifier.size(16.dp)) },
-                    onClick = onDailyRecommend,
-                )
+            tab == 1 -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(vertical = 2.dp),
+            ) {
+                items(playlists, key = { it.id }) { playlist ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenPlaylist(playlist) }
+                            .padding(horizontal = 2.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RemoteImage(
+                            url = playlist.cover,
+                            modifier = Modifier.size(34.dp),
+                            corner = 8.dp,
+                        )
+                        Column(modifier = Modifier.weight(1f).padding(start = 7.dp)) {
+                            Text(
+                                text = playlist.name,
+                                fontSize = 10.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(text = "${playlist.trackCount} 首", fontSize = 8.sp, color = Muted)
+                        }
+                    }
+                }
             }
-            item {
-                NavRow(
-                    title = "我的歌单",
-                    leading = { Icon(MiuixIcons.Music, null, tint = Accent, modifier = Modifier.size(16.dp)) },
-                    onClick = onMyPlaylists,
-                )
-            }
-            item {
-                NavRow(
-                    title = "推荐歌单",
-                    leading = { Icon(MiuixIcons.Playlist, null, tint = Accent, modifier = Modifier.size(16.dp)) },
-                    onClick = onRecommendPlaylists,
-                )
-            }
-            item {
-                NavRow(
-                    title = "搜索",
-                    leading = { Icon(MiuixIcons.Search, null, tint = Accent, modifier = Modifier.size(16.dp)) },
-                    onClick = onSearch,
-                )
-            }
-            item {
-                NavRow(
-                    title = "设置",
-                    leading = { Icon(MiuixIcons.Settings, null, tint = Accent, modifier = Modifier.size(16.dp)) },
-                    onClick = onSettings,
-                )
+
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(vertical = 2.dp),
+            ) {
+                items(ranks, key = { it.id }) { rank ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenRank(rank) }
+                            .padding(horizontal = 2.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = rank.name, fontSize = 11.sp)
+                            Text(text = rank.subtitle, fontSize = 8.sp, color = Muted)
+                        }
+                        Text(text = "›", fontSize = 14.sp, color = Muted)
+                    }
+                }
             }
         }
     }
