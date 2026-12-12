@@ -223,6 +223,7 @@ class NcmRepository(private val prefs: Prefs) {
     }
 
     suspend fun like(id: Long, like: Boolean) {
+        val data = call("like") {
             put("id", id.toString())
             put("like", like)
         }
