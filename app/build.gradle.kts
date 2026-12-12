@@ -36,10 +36,17 @@ android {
     // 公开仓库 + 个人自用分发，密钥是公开的，不用于任何商店。
     signingConfigs {
         create("fixed") {
-            storeFile = rootProject.file("keystore/ncm-wear.jks")
-            storePassword = "ncmwear2026"
-            keyAlias = "ncmwear"
-            keyPassword = "ncmwear2026"
+            // 优先用环境变量（CI 从 GitHub Secrets 解码出的临时 keystore），
+            // 没配就回退到仓库内的 keystore，本地构建照常。
+            val envKeystore = System.getenv("NCM_KEYSTORE")?.takeIf { it.isNotBlank() }
+            storeFile = if (envKeystore != null) {
+                file(envKeystore)
+            } else {
+                rootProject.file("keystore/ncm-wear.jks")
+            }
+            storePassword = System.getenv("NCM_STORE_PASSWORD")?.takeIf { it.isNotBlank() } ?: "ncmwear2026"
+            keyAlias = System.getenv("NCM_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "ncmwear"
+            keyPassword = System.getenv("NCM_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: "ncmwear2026"
             enableV1Signing = true
             enableV2Signing = true
         }

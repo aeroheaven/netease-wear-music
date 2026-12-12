@@ -81,10 +81,37 @@ jobs:
         working-directory: core
         run: cargo test --lib
 
+      # 签名密钥优先从 Secrets 取：解码到 runner 临时目录，构建完随 runner 销毁，
+      # 不会出现在仓库里。没配 Secrets 时自动回退到仓库内 keystore（签名保持不变）。
+      - name: Prepare signing keystore
+        env:
+          KS_B64: ${{ secrets.NCM_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.NCM_STORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.NCM_KEY_ALIAS }}
+          KS_KEYPASS: ${{ secrets.NCM_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then
+            echo "::notice::未配置签名 Secrets，回退到仓库内 keystore/ncm-wear.jks"
+            exit 0
+          fi
+          echo "::notice::使用 Secrets 中的签名密钥"
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ncm-wear.jks"
+          {
+            echo "NCM_KEYSTORE=$RUNNER_TEMP/ncm-wear.jks"
+            echo "NCM_STORE_PASSWORD=$KS_PASS"
+            echo "NCM_KEY_ALIAS=$KS_ALIAS"
+            echo "NCM_KEY_PASSWORD=$KS_KEYPASS"
+          } >> "$GITHUB_ENV"
+
       - name: Build APK
         run: |
           chmod +x ./gradlew
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Verify signature
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | head -6
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
