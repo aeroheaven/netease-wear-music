@@ -1,0 +1,261 @@
+package com.aeroheaven.neteasewear.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * 网易云接口仓储层。
+ *
+ * 所有方法都会切到 [Dispatchers.IO]，因为 Rust 侧是同步阻塞实现。
+ */
+class NcmRepository(private val prefs: Prefs) {
+
+    // ------------------------------------------------------------------ 基础
+
+    private fun unwrap(result: JSONObject): JSONObject {
+        if (!result.optBoolean("ok")) {
+            throw NcmException(result.optString("error", "请求失败"))
+        }
+        return result.optJSONObject("data") ?: JSONObject()
+    }
+
+    private suspend fun call(method: String, block: JSONObject.() -> Unit = {}): JSONObject =
+        withContext(Dispatchers.IO) {
+            unwrap(NcmBridge.call(method, JSONObject().apply(block)))
+        }
+
+    private fun code(data: JSONObject): Int = data.optInt("code", 200)
+
+    private fun requireOk(data: JSONObject) {
+        val code = code(data)
+        if (code == 200) return
+        throw NcmException(
+            when (code) {
+                301 -> "账号未登录"
+                400 -> "请求参数错误"
+                502 -> "账号或密码错误"
+                -460 -> "触发风控，请稍后再试"
+                -462 -> "需要完成安全验证（可改用验证码登录）"
+                8810 -> "需要完成验证码校验"
+                else -> data.optString("message").ifBlank { "接口返回 $code" }
+            },
+        )
+    }
+
+    // ------------------------------------------------------------------ 登录态
+
+    /** 启动时恢复登录态，返回是否已登录 */
+    suspend fun init(): Boolean = withContext(Dispatchers.IO) {
+        val data = unwrap(
+            NcmBridge.call("init", JSONObject().put("cookie", prefs.cookie)),
+        )
+        data.optBoolean("loggedIn")
+    }
+
+    suspend fun isLoggedIn(): Boolean = withContext(Dispatchers.IO) {
+        unwrap(NcmBridge.call("isLoggedIn")).optBoolean("loggedIn")
+    }
+
+    private suspend fun syncCookie() {
+        val data = unwrap(NcmBridge.call("getCookie"))
+        prefs.cookie = data.optString("cookie")
+    }
+
+    /** 手机号 + 密码登录 */
+    suspend fun login(phone: String, password: String, countryCode: String = "86") {
+        val data = call("login") {
+            put("phone", phone)
+            put("password", password)
+            put("countryCode", countryCode)
+        }
+        requireOk(data)
+        syncCookie()
+        refreshProfile()
+    }
+
+    /** 直接粘贴 cookie 登录 */
+    suspend fun loginWithCookie(raw: String) {
+        val cookie = raw.trim()
+        require(cookie.contains("MUSIC_U")) { "Cookie 必须包含 MUSIC_U 字段" }
+        call("setCookie") { put("cookie", cookie) }
+        prefs.cookie = cookie
+        refreshProfile()
+    }
+
+    suspend fun sendCaptcha(phone: String, countryCode: String = "86") {
+        val data = call("sendCaptcha") {
+            put("phone", phone)
+            put("countryCode", countryCode)
+        }
+        requireOk(data)
+    }
+
+    suspend fun loginWithCaptcha(phone: String, captcha: String, countryCode: String = "86") {
+        val data = call("loginCaptcha") {
+            put("phone", phone)
+            put("captcha", captcha)
+            put("countryCode", countryCode)
+        }
+        requireOk(data)
+        syncCookie()
+        refreshProfile()
+    }
+
+    suspend fun logout() {
+        runCatching { call("logout") }
+        prefs.clear()
+    }
+
+    suspend fun refreshProfile(): Profile? {
+        val data = runCatching { call("account") }.getOrNull() ?: return null
+        val profile = data.optJSONObject("profile") ?: return null
+        val result = Profile(
+            uid = profile.optLong("userId").toString(),
+            nickname = profile.optString("nickname"),
+            avatar = profile.optString("avatarUrl"),
+        )
+        prefs.uid = result.uid
+        prefs.nickname = result.nickname
+        prefs.avatar = result.avatar
+        return result
+    }
+
+    // ------------------------------------------------------------------ 歌单
+
+    suspend fun userPlaylists(uid: String = prefs.uid): List<Playlist> {
+        val data = call("userPlaylists") { put("uid", uid) }
+        requireOk(data)
+        val array = data.optJSONArray("playlist") ?: return emptyList()
+        return array.toPlaylists()
+    }
+
+    suspend fun recommendPlaylists(): List<Playlist> {
+        val data = call("recommendPlaylists")
+        requireOk(data)
+        return data.optJSONArray("recommend")?.toPlaylists().orEmpty()
+    }
+
+    suspend fun playlistDetail(id: Long): Pair<Playlist, List<Song>> {
+        val data = call("playlistDetail") { put("id", id.toString()) }
+        requireOk(data)
+        val playlist = data.optJSONObject("playlist") ?: throw NcmException("歌单不存在")
+        val meta = Playlist(
+            id = playlist.optLong("id"),
+            name = playlist.optString("name", "歌单"),
+            cover = playlist.optString("coverImgUrl"),
+            trackCount = playlist.optInt("trackCount"),
+            creator = playlist.optJSONObject("creator")?.optString("nickname").orEmpty(),
+        )
+        return meta to (playlist.optJSONArray("tracks")?.toSongs() ?: emptyList())
+    }
+
+    // ------------------------------------------------------------------ 歌曲
+
+    suspend fun recommendSongs(): List<Song> {
+        val data = call("recommendSongs")
+        requireOk(data)
+        val daily = data.optJSONObject("data")?.optJSONArray("dailySongs")
+        return daily?.toSongs() ?: emptyList()
+    }
+
+    suspend fun search(keyword: String, offset: Int = 0, limit: Int = 50): List<Song> {
+        val data = call("search") {
+            put("keyword", keyword)
+            put("offset", offset)
+            put("limit", limit)
+        }
+        requireOk(data)
+        return data.optJSONObject("result")?.optJSONArray("songs")?.toSongs() ?: emptyList()
+    }
+
+    /**
+     * 批量取播放地址。
+     * 返回 `songId -> url`，无法播放（VIP / 下架）的歌曲不会出现在结果里。
+     */
+    suspend fun songUrls(ids: List<Long>, quality: String = prefs.quality): Map<Long, String> {
+        if (ids.isEmpty()) return emptyMap()
+        val data = call("songUrl") {
+            put("ids", JSONArray(ids))
+            put("quality", quality)
+        }
+        requireOk(data)
+        val array = data.optJSONArray("data") ?: return emptyMap()
+        val result = LinkedHashMap<Long, String>(array.length())
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val url = item.optString("url")
+            if (url.isNotBlank() && !url.equals("null", true)) {
+                result[item.optLong("id")] = url
+            }
+        }
+        return result
+    }
+
+    suspend fun lyric(id: Long): String {
+        val data = call("lyric") { put("id", id.toString()) }
+        requireOk(data)
+        return data.optJSONObject("lrc")?.optString("lyric").orEmpty()
+    }
+
+    suspend fun like(id: Long, like: Boolean) {
+        val data = call("like") {
+            put("id", id.toString())
+            put("like", like)
+        }
+        requireOk(data)
+    }
+
+    suspend fun scrobble(id: Long, sourceId: String = "") {
+        runCatching {
+            call("scrobble") {
+                put("id", id.toString())
+                put("sourceId", sourceId)
+                put("time", System.currentTimeMillis() / 1000)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------- 解析
+
+private fun JSONArray.toPlaylists(): List<Playlist> = buildList {
+    for (i in 0 until length()) {
+        val item = optJSONObject(i) ?: continue
+        add(
+            Playlist(
+                id = item.optLong("id"),
+                name = item.optString("name", "未命名歌单"),
+                cover = item.optString("coverImgUrl"),
+                trackCount = item.optInt("trackCount"),
+                creator = item.optJSONObject("creator")?.optString("nickname").orEmpty(),
+            ),
+        )
+    }
+}
+
+private fun JSONArray.toSongs(): List<Song> = buildList {
+    for (i in 0 until length()) {
+        val item = optJSONObject(i) ?: continue
+        add(item.toSong())
+    }
+}
+
+private fun JSONObject.toSong(): Song {
+    val artists = optJSONArray("ar")?.let { array ->
+        (0 until array.length())
+            .mapNotNull { array.optJSONObject(it)?.optString("name") }
+            .filter { it.isNotBlank() }
+    }.orEmpty()
+    val album = optJSONObject("al")
+    return Song(
+        id = optLong("id"),
+        name = optString("name", "未知歌曲"),
+        artist = artists.joinToString("/").ifBlank { "未知歌手" },
+        album = album?.optString("name").orEmpty(),
+        cover = album?.optString("picUrl").orEmpty(),
+        durationMs = optLong("dt"),
+        fee = optInt("fee"),
+    )
+}

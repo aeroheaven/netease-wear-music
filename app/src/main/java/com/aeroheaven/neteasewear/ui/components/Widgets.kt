@@ -1,0 +1,251 @@
+package com.aeroheaven.neteasewear.ui.components
+
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
+import com.aeroheaven.neteasewear.data.Song
+import com.aeroheaven.neteasewear.ui.Accent
+import com.aeroheaven.neteasewear.ui.SurfaceLow
+import java.net.URL
+
+/** 手表上一行文字 / 说明的次要色 */
+val Muted = Color(0xFF8A8A8E)
+
+private val imageCache = object : LruCache<String, ImageBitmap>(32) {}
+
+private suspend fun loadImage(rawUrl: String): ImageBitmap? = withContext(Dispatchers.IO) {
+    val url = if (rawUrl.contains("?")) rawUrl else "$rawUrl?param=200y200"
+    imageCache.get(url)?.let { return@withContext it }
+    runCatching {
+        URL(url).openStream().use { stream ->
+            BitmapFactory.decodeStream(stream)?.asImageBitmap()
+        }
+    }.getOrNull()?.also { imageCache.put(url, it) }
+}
+
+/** 极简网络图片（手表上封面只有几十像素，不值得引入完整图片库） */
+@Composable
+fun RemoteImage(
+    url: String?,
+    modifier: Modifier = Modifier,
+    corner: Dp = 8.dp,
+    circle: Boolean = false,
+) {
+    var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(url) {
+        if (!url.isNullOrBlank()) bitmap = loadImage(url)
+    }
+    val shape = if (circle) CircleShape else RoundedCornerShape(corner)
+    Box(
+        modifier.clip(shape).background(Color(0xFF232327)),
+        contentAlignment = Alignment.Center,
+    ) {
+        bitmap?.let {
+            androidx.compose.foundation.Image(
+                bitmap = it,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
+    }
+}
+
+/**
+ * 手表屏幕骨架：可选返回键 + 标题，内容区铺满。
+ *
+ * 不用 Miuix 的 `TopAppBar`（56dp 在 227dp 的表盘上太占地方）。
+ */
+@Composable
+fun WatchScreen(
+    title: String? = null,
+    onBack: (() -> Unit)? = null,
+    trailing: @Composable (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .padding(horizontal = 10.dp),
+    ) {
+        if (title != null || onBack != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(34.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onBack != null) {
+                    Icon(
+                        imageVector = MiuixIcons.ChevronBackward,
+                        contentDescription = "返回",
+                        modifier = Modifier.size(20.dp).clickable(onClick = onBack),
+                        tint = Accent,
+                    )
+                }
+                Text(
+                    text = title.orEmpty(),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                )
+                trailing?.invoke()
+            }
+        }
+        Column(modifier = Modifier.weight(1f).fillMaxWidth(), content = content)
+    }
+}
+
+/** 一行可点击入口 */
+@Composable
+fun NavRow(
+    title: String,
+    subtitle: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 12.dp,
+        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+        onClick = onClick,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            leading?.invoke()
+            Column(modifier = Modifier.weight(1f).padding(start = if (leading != null) 8.dp else 0.dp)) {
+                Text(text = title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        fontSize = 9.sp,
+                        color = Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 歌曲行 */
+@Composable
+fun SongRow(index: Int, song: Song, playing: Boolean, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 12.dp,
+        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+        onClick = onClick,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.width(16.dp), contentAlignment = Alignment.Center) {
+                if (playing) {
+                    InfiniteProgressIndicator(size = 12.dp, color = Accent)
+                } else {
+                    Text(text = "${index + 1}", fontSize = 9.sp, color = Muted)
+                }
+            }
+            Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
+                Text(
+                    text = song.name,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (playing) Accent else Color.Unspecified,
+                )
+                Text(
+                    text = song.artist,
+                    fontSize = 9.sp,
+                    color = Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun LoadingBox(text: String = "加载中…", modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        InfiniteProgressIndicator(size = 20.dp, color = Accent)
+        Text(
+            text = text,
+            fontSize = 10.sp,
+            color = Muted,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+@Composable
+fun EmptyBox(text: String, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(text = text, fontSize = 10.sp, color = Muted)
+    }
+}
+
+/** 圆形封面占位 */
+@Composable
+fun CoverPlaceholder(size: Dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(8.dp))
+            .background(SurfaceLow),
+    )
+}
+
+fun formatDuration(ms: Long): String {
+    if (ms <= 0) return "0:00"
+    val totalSeconds = ms / 1000
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return "%d:%02d".format(minutes, seconds)
+}

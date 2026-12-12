@@ -1,0 +1,122 @@
+# 网易云音乐 · 手表版
+
+给 Wear OS 手表的第三方网易云音乐客户端。**UI 用 [Miuix](https://github.com/compose-miuix-ui/miuix)（小米 HyperOS 设计语言），接口层用 Rust 实现。**
+
+> 面向极小屏幕（192~227dp 圆形表盘）重做了排版：没有 56dp 的 TopAppBar、没有大标题、没有多余的留白，
+> 所有字号按手机版的 0.55~0.75 倍缩放，触控区 ≥ 38dp。
+
+| 首页 | 歌单 | 播放 | 歌词 |
+| --- | --- | --- | --- |
+| 正在播放 + 5 个入口 | 一行一首，双行省略 | 78dp 圆形封面 | 逐行高亮 + 自动滚动 |
+
+## 特性
+
+- **Android 8.0+（API 26）**，`uses-feature android.hardware.type.watch`，只装手表
+- **后台播放**：`MediaSessionService` 前台服务，熄屏 / 退出应用继续放，出现在系统媒体控制和表盘媒体卡片
+  - `setWakeMode(WAKE_MODE_NETWORK)`：熄屏时不掐网络，避免缓冲卡死
+  - 音频焦点自动让出（来电、其它应用播放）
+  - 拔出耳机 / 断开蓝牙自动暂停（`setHandleAudioBecomingNoisy`）
+  - 通知栏可上一首 / 播放暂停 / 下一首，点通知直接回到播放页
+- **Rust 核心**：weapi / 穿戴端 eapi 加密、Cookie 会话、全部网络请求都在 Rust 侧，JNI 单入口调用
+- **Miuix UI**：`Card` / `Slider` / `TextField` / `Button` / `InfiniteProgressIndicator` 全量使用
+- **音质可选**：标准 128k / 较高 192k / 极高 320k / 无损 / Hi-Res
+- **两种登录**：粘贴 `MUSIC_U` Cookie（推荐，手表上最省事）、手机号 + 密码
+
+## 架构
+
+```
+┌────────────────────────── app（Kotlin / Compose） ──────────────────────────┐
+│  MainActivity → NcmApp（自建返回栈）                                          │
+│    ├─ ui/screens/*        LoginScreen / HomeScreen / PlaylistListScreen      │
+│    │                     SongListScreen / PlayerScreen / LyricsScreen …      │
+│    ├─ ui/components/*     WatchScreen / SongRow / NavRow / RemoteImage       │
+│    ├─ ui/Theme.kt         手表专用 TextStyles（整体缩小）                      │
+│    ├─ data/NcmRepository  协程 + JSON 解析                                  │
+│    ├─ data/NcmBridge      JNI 单入口 nativeCall(method, argsJson)            │
+│    └─ player/            PlaybackService(MediaSessionService) + PlayerHolder  │
+└───────────────────────────────────┬─────────────────────────────────────────┘
+                                    │ JNI（JSON 进 / JSON 出）
+┌───────────────────────────────────▼─────────────────────────────────────────┐
+│ core（Rust，编译成 libncm_core.so）                                          │
+│    crypto.rs   AES-128-CBC×2 + 无填充 RSA（weapi） / AES-128-ECB（eapi）      │
+│    api.rs      /weapi/login/cellphone、/eapi/v6/playlist/detail …            │
+│    session.rs  MUSIC_U / __csrf 等 Cookie 管理                               │
+│    jni_bridge  方法分发 + panic 兜底                                          │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+为什么 UI 不用 Rust：Miuix 是 Compose Multiplatform 库（Kotlin），手表端又必须走
+Wear 的媒体会话体系（`MediaSessionService` / `MediaController`），这些都在 Android 框架侧。
+所以采用 **Kotlin 负责渲染与播放、Rust 负责协议与加密** 的分工。
+
+## 构建
+
+### 本地
+
+需要 JDK 17、Android SDK（compileSdk 36）、NDK 27、Rust 1.85+。
+
+```bash
+# 1. 交叉编译 Rust 核心
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install cargo-ndk
+cd core
+cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../app/src/main/jniLibs build --release
+
+# 2. 打包 APK
+cd ..
+./gradlew :app:assembleDebug
+# 产物：app/build/outputs/apk/debug/app-debug.apk
+```
+
+### GitHub Actions
+
+推送到 `main` 自动构建，在 Actions 页面下载 `netease-wear-music-debug` 产物即可。
+
+## 安装
+
+```bash
+adb install -r app-debug.apk
+```
+
+手表需开启 ADB 调试（开发者选项 → 无线调试）。
+
+## 使用
+
+1. 打开应用，默认是 **Cookie 登录** 页
+2. 在手机上登录网易云音乐，用抓包工具（如 HttpCanary）复制 `Cookie` 里的 `MUSIC_U=...`
+3. 通过手表输入法粘贴进来，点「登录」
+4. 首页选「每日推荐 / 我的歌单 / 推荐歌单」，点歌即播
+
+> 手机号密码登录在部分网络环境下会被风控拦截（返回 `-462`），此时请改用 Cookie 登录。
+
+## 目录
+
+```
+.
+├── app/                          Android 应用（Kotlin + Compose + Miuix）
+│   └── src/main/java/com/aeroheaven/neteasewear/
+│       ├── MainActivity.kt
+│       ├── data/                 NcmBridge / NcmRepository / Prefs / Models
+│       ├── player/               PlaybackService / PlayerHolder
+│       └── ui/                   Theme / NcmApp / components / screens
+├── core/                         Rust 核心库（libncm_core.so）
+│   └── src/                      crypto.rs / api.rs / session.rs / jni_bridge.rs
+└── .github/workflows/android.yml CI：交叉编译 + 出包
+```
+
+## 已知限制
+
+- 只做了单曲 / 歌单粒度播放，没有做本地下载缓存
+- 歌词是逐行 LRC，没有做逐字歌词
+- VIP / 版权受限歌曲会返回空地址，队列里会被自动跳过
+
+## 免责声明
+
+本项目仅供个人学习 Kotlin/Rust 混合开发与 Compose 手表适配，**不提供任何音乐内容**。
+接口来自网易云音乐官方，音乐版权归网易云音乐及版权方所有。请勿用于商业用途。
+
+加密算法实现参考了 [gmg137/netease-cloud-music-api](https://github.com/gmg137/netease-cloud-music-api)（GPL-3.0）。
+
+## License
+
+GPL-3.0-or-later，见 [LICENSE](LICENSE)。

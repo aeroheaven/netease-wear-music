@@ -1,0 +1,80 @@
+package com.aeroheaven.neteasewear.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aeroheaven.neteasewear.data.Playlist
+import com.aeroheaven.neteasewear.ui.components.EmptyBox
+import com.aeroheaven.neteasewear.ui.components.LoadingBox
+import com.aeroheaven.neteasewear.ui.components.Muted
+import com.aeroheaven.neteasewear.ui.components.RemoteImage
+import com.aeroheaven.neteasewear.ui.components.WatchScreen
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Text
+
+@Composable
+fun PlaylistListScreen(
+    title: String,
+    playlists: List<Playlist>,
+    loading: Boolean,
+    error: String? = null,
+    onBack: () -> Unit,
+    onOpen: (Playlist) -> Unit,
+) {
+    WatchScreen(title = title, onBack = onBack) {
+        when {
+            loading -> LoadingBox()
+            error != null -> EmptyBox(text = error)
+            playlists.isEmpty() -> EmptyBox(text = "没有歌单")
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                contentPadding = PaddingValues(vertical = 2.dp),
+            ) {
+                items(playlists, key = { it.id }) { playlist ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 12.dp,
+                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        onClick = { onOpen(playlist) },
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RemoteImage(
+                                url = playlist.cover,
+                                modifier = Modifier.size(32.dp),
+                                corner = 8.dp,
+                            )
+                            androidx.compose.foundation.layout.Column(
+                                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                            ) {
+                                Text(
+                                    text = playlist.name,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${playlist.trackCount} 首",
+                                    fontSize = 9.sp,
+                                    color = Muted,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

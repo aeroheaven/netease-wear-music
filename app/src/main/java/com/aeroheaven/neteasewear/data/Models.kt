@@ -1,0 +1,31 @@
+package com.aeroheaven.neteasewear.data
+
+/** 歌曲 */
+data class Song(
+    val id: Long,
+    val name: String,
+    val artist: String,
+    val album: String,
+    val cover: String,
+    val durationMs: Long,
+    /** 1 = VIP, 4 = 付费专辑, 8 = 低音质试听 */
+    val fee: Int = 0,
+)
+
+/** 歌单 */
+data class Playlist(
+    val id: Long,
+    val name: String,
+    val cover: String,
+    val trackCount: Int,
+    val creator: String,
+)
+
+/** 当前账号 */
+data class Profile(
+    val uid: String,
+    val nickname: String,
+    val avatar: String,
+)
+
+class NcmException(message: String) : Exception(message)

@@ -1,0 +1,456 @@
+//! 网易云音乐接口封装。
+//!
+//! 提供手表端最常用的一组接口，全部以 `serde_json::Value` 返回，
+//! 具体的字段裁剪在 Kotlin 侧完成，避免 Rust 与 UI 层强耦合。
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use anyhow::{anyhow, Context, Result};
+use reqwest::blocking::Client;
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use serde_json::{json, Map, Value};
+
+use crate::crypto;
+use crate::session::CookieStore;
+
+const BASE_URL: &str = "https://music.163.com";
+const EAPI_HOST: &str = "https://interface.music.163.com";
+const WATCH_HOST: &str = "https://interface3.music.163.com";
+
+const UA_PC: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+const UA_WATCH: &str = "NeteaseMusic/2.9.105.1776866597(29105);Dalvik/2.1.0 (Linux; U; Android 13; Z9 Build/OPM1.171019.026)";
+const WATCH_MCONFIG: &str = r#"{"IuRPVVmc3WWul9fT":{"version":"135168","appver":"2.9.105"}}"#;
+const WATCH_SECRET: &str = "music_middleuser_andrwarelogin";
+
+/// 音质
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Quality {
+    Standard,
+    Higher,
+    Exhigh,
+    Lossless,
+    Hires,
+}
+
+impl Quality {
+    pub fn from_str(value: &str) -> Self {
+        match value {
+            "standard" => Quality::Standard,
+            "exhigh" => Quality::Exhigh,
+            "lossless" => Quality::Lossless,
+            "hires" => Quality::Hires,
+            _ => Quality::Higher,
+        }
+    }
+
+    pub fn as_level(&self) -> &'static str {
+        match self {
+            Quality::Standard => "standard",
+            Quality::Higher => "higher",
+            Quality::Exhigh => "exhigh",
+            Quality::Lossless => "lossless",
+            Quality::Hires => "hires",
+        }
+    }
+
+    fn encode_type(&self) -> &'static str {
+        match self {
+            Quality::Standard | Quality::Higher | Quality::Exhigh => "aac",
+            _ => "flac",
+        }
+    }
+}
+
+pub struct NcmClient {
+    http: Client,
+    pub cookie: CookieStore,
+    device_id: String,
+}
+
+impl NcmClient {
+    pub fn new() -> Self {
+        let http = Client::builder()
+            .timeout(std::time::Duration::from_secs(25))
+            .build()
+            .unwrap_or_else(|_| Client::new());
+        Self {
+            http,
+            cookie: CookieStore::new(),
+            device_id: format!("{:x}{:x}", rand::random::<u64>(), rand::random::<u64>()),
+        }
+    }
+
+    // ------------------------------------------------------------------ cookie
+
+    pub fn import_cookie(&mut self, raw: &str) {
+        self.cookie.import(raw);
+    }
+
+    pub fn export_cookie(&self) -> String {
+        self.cookie.export()
+    }
+
+    pub fn is_logged_in(&self) -> bool {
+        self.cookie.has_login()
+    }
+
+    pub fn logout(&mut self) -> Result<Value> {
+        let result = self.weapi("/weapi/logout", Map::new());
+        self.cookie.clear();
+        result
+    }
+
+    fn pc_cookie(&self) -> String {
+        let base = format!(
+            "os=pc; appver=2.10.6; osver=10; deviceId={}; channel=netease; __remember_me=true",
+            self.device_id
+        );
+        let extra = self.cookie.to_cookie_string();
+        if extra.is_empty() {
+            base
+        } else {
+            format!("{base}; {extra}")
+        }
+    }
+
+    fn watch_cookie(&self) -> String {
+        let mut base = format!(
+            "osver=13; appver=2.9.105; versioncode=29105; mobilename=Z9; \
+             buildver=1776866597; resolution=360x320; brand=XTC; os=andrwear; \
+             channel=xtc-store; deviceId={}",
+            self.device_id
+        );
+        for name in ["MUSIC_U", "MUSIC_A", "__csrf"] {
+            if let Some(value) = self.cookie.get(name) {
+                base.push_str(&format!("; {name}={value}"));
+            }
+        }
+        base
+    }
+
+    fn csrf(&self) -> String {
+        self.cookie.get("__csrf").unwrap_or_default().to_string()
+    }
+
+    // ------------------------------------------------------------------ 传输层
+
+    fn post(&mut self, url: &str, body: String, headers: Vec<(&str, String)>) -> Result<Vec<u8>> {
+        let mut map = HeaderMap::new();
+        for (name, value) in headers {
+            let key = HeaderName::from_bytes(name.as_bytes()).context("header name")?;
+            let value = HeaderValue::from_str(&value).context("header value")?;
+            map.insert(key, value);
+        }
+        let response = self
+            .http
+            .post(url)
+            .headers(map)
+            .body(body)
+            .send()
+            .with_context(|| format!("请求失败: {url}"))?;
+
+        let cookies: Vec<String> = response
+            .headers()
+            .get_all("set-cookie")
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .map(str::to_string)
+            .collect();
+        let status = response.status();
+        let bytes = response.bytes().context("读取响应失败")?.to_vec();
+        for raw in cookies {
+            self.cookie.absorb_set_cookie(&raw);
+        }
+        if !status.is_success() && bytes.is_empty() {
+            return Err(anyhow!("HTTP {}", status.as_u16()));
+        }
+        Ok(bytes)
+    }
+
+    /// weapi 请求
+    fn weapi(&mut self, path: &str, params: Map<String, Value>) -> Result<Value> {
+        let csrf = self.csrf();
+        let url = format!("{BASE_URL}{path}?csrf_token={csrf}");
+        let mut params = params;
+        params.insert("csrf_token".to_string(), json!(csrf));
+        let body = crypto::weapi(&serde_json::to_string(&params)?);
+        let cookie = self.pc_cookie();
+        let bytes = self.post(
+            &url,
+            body,
+            vec![
+                ("Cookie", cookie),
+                ("Accept", "*/*".to_string()),
+                ("Accept-Language", "zh-CN,zh;q=0.9".to_string()),
+                (
+                    "Content-Type",
+                    "application/x-www-form-urlencoded".to_string(),
+                ),
+                ("Referer", BASE_URL.to_string()),
+                ("User-Agent", UA_PC.to_string()),
+            ],
+        )?;
+        serde_json::from_slice(&bytes).context("响应不是合法 JSON")
+    }
+
+    /// eapi 请求（PC 网关，明文响应）
+    fn eapi(&mut self, path: &str, params: Map<String, Value>) -> Result<Value> {
+        let csrf = self.csrf();
+        let api_path = path.replacen("/api", "/eapi", 1);
+        let url = format!("{EAPI_HOST}{api_path}");
+
+        let mut header = json!({
+            "osver": "16.2",
+            "deviceId": "",
+            "os": "iPhone OS",
+            "appver": "9.0.90",
+            "versioncode": "140",
+            "mobilename": "",
+            "buildver": now_buildver(),
+            "resolution": "1920x1080",
+            "__csrf": csrf,
+            "channel": "",
+            "requestId": request_id(),
+        });
+        if let Some(music_u) = self.cookie.get("MUSIC_U").map(str::to_string) {
+            header["MUSIC_U"] = json!(music_u);
+        }
+        if let Some(music_a) = self.cookie.get("MUSIC_A").map(str::to_string) {
+            header["MUSIC_A"] = json!(music_a);
+        }
+
+        let mut data = params;
+        data.insert("csrf_token".to_string(), json!(csrf));
+        data.insert("header".to_string(), header);
+
+        let body = crypto::eapi(path, &serde_json::to_string(&data)?);
+        let cookie = self.pc_cookie();
+        let bytes = self.post(
+            &url,
+            body,
+            vec![
+                ("Cookie", cookie),
+                ("Accept", "*/*".to_string()),
+                (
+                    "Content-Type",
+                    "application/x-www-form-urlencoded".to_string(),
+                ),
+                ("Host", "interface.music.163.com".to_string()),
+                ("Referer", BASE_URL.to_string()),
+                ("User-Agent", UA_PC.to_string()),
+            ],
+        )?;
+        serde_json::from_slice(&bytes).context("响应不是合法 JSON")
+    }
+
+    /// 穿戴端 eapi 请求（手表网关，密文响应）
+    fn watch_eapi(&mut self, path: &str, params: Map<String, Value>) -> Result<Value> {
+        let api_path = path.replacen("/api", "/eapi", 1);
+        let url = format!("{WATCH_HOST}{api_path}");
+
+        let mut header = json!({
+            "osver": "13",
+            "appver": "2.9.105",
+            "versioncode": "29105",
+            "mobilename": "Z9",
+            "distributeChannel": "andrwear${\"channel\":\"xtc-store\"}",
+            "buildver": "1776866597",
+            "resolution": "360x320",
+            "brand": "XTC",
+            "os": "andrwear",
+            "channel": "xtc-store",
+            "deviceId": self.device_id.clone(),
+            "requestId": "",
+        });
+        for name in ["MUSIC_U", "MUSIC_A", "__csrf"] {
+            if let Some(value) = self.cookie.get(name).map(str::to_string) {
+                header[name] = json!(value);
+            }
+        }
+
+        let mut data = params;
+        data.insert("header".to_string(), header);
+        data.insert("e_r".to_string(), json!("true"));
+
+        let body = crypto::eapi(path, &serde_json::to_string(&data)?);
+        let cookie = self.watch_cookie();
+        let bytes = self.post(
+            &url,
+            body,
+            vec![
+                ("User-Agent", UA_WATCH.to_string()),
+                ("cmpageid", "WatchMergePlayerActivity".to_string()),
+                ("mconfig-info", WATCH_MCONFIG.to_string()),
+                (
+                    "Content-Type",
+                    "application/x-www-form-urlencoded".to_string(),
+                ),
+                ("Accept-Encoding", "gzip".to_string()),
+                ("Cookie", cookie),
+            ],
+        )?;
+        let text = crypto::decrypt_eapi_body(&bytes)
+            .ok_or_else(|| anyhow!("响应解密失败"))?;
+        serde_json::from_str(&text).context("响应不是合法 JSON")
+    }
+
+    // ------------------------------------------------------------------ 登录
+
+    /// 手机号 + 密码（weapi）
+    pub fn login_cellphone(&mut self, phone: &str, password: &str, country_code: &str) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("phone".to_string(), json!(phone));
+        params.insert("countrycode".to_string(), json!(country_code));
+        params.insert("password".to_string(), json!(crypto::md5_hex(password)));
+        params.insert("rememberLogin".to_string(), json!("true"));
+        self.weapi("/weapi/login/cellphone", params)
+    }
+
+    /// 邮箱 + 密码（weapi）
+    pub fn login_email(&mut self, email: &str, password: &str) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("username".to_string(), json!(email));
+        params.insert("password".to_string(), json!(crypto::md5_hex(password)));
+        params.insert("rememberLogin".to_string(), json!("true"));
+        params.insert(
+            "clientToken".to_string(),
+            json!("1_jVUMqWEPke0/1/Vu56xCmJpo5vP1grjn_SOVVDzOc78w8OKLVZ2JH7IfkjSXqgfmh"),
+        );
+        self.weapi("/weapi/login", params)
+    }
+
+    /// 穿戴端发送短信验证码
+    pub fn send_captcha(&mut self, phone: &str, country_code: &str) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("cellphone".to_string(), json!(phone));
+        params.insert("ctcode".to_string(), json!(country_code));
+        params.insert("secrete".to_string(), json!(WATCH_SECRET));
+        self.watch_eapi("/api/sms/captcha/sent", params)
+    }
+
+    /// 穿戴端验证码登录
+    pub fn login_captcha(&mut self, phone: &str, captcha: &str, country_code: &str) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("phone".to_string(), json!(phone));
+        params.insert("countrycode".to_string(), json!(country_code));
+        params.insert("captcha".to_string(), json!(captcha));
+        self.watch_eapi("/api/login/cellphone", params)
+    }
+
+    pub fn account(&mut self) -> Result<Value> {
+        self.weapi("/weapi/w/nuser/account/get", Map::new())
+    }
+
+    // ------------------------------------------------------------------ 音乐
+
+    pub fn user_playlists(&mut self, uid: &str) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("uid".to_string(), json!(uid));
+        params.insert("limit".to_string(), json!("1000"));
+        params.insert("offset".to_string(), json!("0"));
+        self.weapi("/weapi/user/playlist", params)
+    }
+
+    pub fn playlist_detail(&mut self, id: &str) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("id".to_string(), json!(id));
+        params.insert("n".to_string(), json!("10000"));
+        params.insert("s".to_string(), json!("8"));
+        self.eapi("/api/v6/playlist/detail", params)
+    }
+
+    pub fn song_url(&mut self, ids: &[String], quality: Quality) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("ids".to_string(), json!(serde_json::to_string(ids)?));
+        params.insert("level".to_string(), json!(quality.as_level()));
+        params.insert("encodeType".to_string(), json!(quality.encode_type()));
+        self.eapi("/api/song/enhance/player/url/v1", params)
+    }
+
+    pub fn song_detail(&mut self, ids: &[String]) -> Result<Value> {
+        let c: Vec<Value> = ids.iter().map(|id| json!({ "id": id })).collect();
+        let mut params = Map::new();
+        params.insert("c".to_string(), json!(serde_json::to_string(&c)?));
+        self.weapi("/weapi/v3/song/detail", params)
+    }
+
+    pub fn lyric(&mut self, id: &str) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("id".to_string(), json!(id));
+        params.insert("lv".to_string(), json!("-1"));
+        params.insert("kv".to_string(), json!("-1"));
+        params.insert("tv".to_string(), json!("-1"));
+        self.weapi("/weapi/song/lyric", params)
+    }
+
+    pub fn search(&mut self, keyword: &str, offset: u32, limit: u32) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("s".to_string(), json!(keyword));
+        params.insert("type".to_string(), json!("1"));
+        params.insert("offset".to_string(), json!(offset.to_string()));
+        params.insert("limit".to_string(), json!(limit.to_string()));
+        self.weapi("/weapi/search/get", params)
+    }
+
+    pub fn recommend_songs(&mut self) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("afresh".to_string(), json!("false"));
+        self.weapi("/api/v3/discovery/recommend/songs", params)
+    }
+
+    pub fn recommend_playlists(&mut self) -> Result<Value> {
+        self.weapi("/weapi/v1/discovery/recommend/resource", Map::new())
+    }
+
+    pub fn like(&mut self, id: &str, like: bool) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("alg".to_string(), json!("itembased"));
+        params.insert("trackId".to_string(), json!(id));
+        params.insert("like".to_string(), json!(if like { "true" } else { "false" }));
+        params.insert("time".to_string(), json!("3"));
+        self.weapi("/weapi/radio/like", params)
+    }
+
+    /// 上报播放记录（用于“听歌足迹”）
+    pub fn scrobble(&mut self, id: &str, source_id: &str, time: u64) -> Result<Value> {
+        let logs = json!([{
+            "action": "play",
+            "json": {
+                "download": 0,
+                "end": "playend",
+                "id": id,
+                "sourceId": source_id,
+                "time": time,
+                "type": "song",
+                "wifi": 0,
+                "source": "list",
+                "mainId": id,
+            }
+        }]);
+        let mut params = Map::new();
+        params.insert("logs".to_string(), json!(serde_json::to_string(&logs)?));
+        self.weapi("/weapi/feedback/weblog", params)
+    }
+}
+
+impl Default for NcmClient {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+fn now_ms() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or_default()
+}
+
+fn now_buildver() -> String {
+    let ms = now_ms().to_string();
+    ms[..ms.len().min(10)].to_string()
+}
+
+fn request_id() -> String {
+    format!("{}_{:04}", now_ms(), rand::random::<u16>() % 1000)
+}

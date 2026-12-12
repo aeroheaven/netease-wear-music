@@ -1,0 +1,180 @@
+package com.aeroheaven.neteasewear.player
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.aeroheaven.neteasewear.data.Song
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * 全局播放控制器。
+ *
+ * 通过 [MediaController] 连接到 [PlaybackService]，界面只依赖 [StateFlow]，
+ * 因此退到后台、重新进前台时播放状态不会丢。
+ */
+object PlayerHolder {
+
+    data class State(
+        val connected: Boolean = false,
+        val playing: Boolean = false,
+        val index: Int = -1,
+        val positionMs: Long = 0L,
+        val durationMs: Long = 0L,
+        val queue: List<Song> = emptyList(),
+        val error: String? = null,
+    ) {
+        val current: Song? get() = queue.getOrNull(index)
+    }
+
+    private var future: ListenableFuture<MediaController>? = null
+    private var controller: MediaController? = null
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    /** 在 Activity 启动时调用一次 */
+    fun connect(context: Context) {
+        if (future != null) return
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val pending = MediaController.Builder(context, token).buildAsync()
+        future = pending
+        pending.addListener(
+            {
+                controller = runCatching { pending.get() }.getOrNull()
+                _state.value = _state.value.copy(connected = controller != null)
+                refresh()
+            },
+            ContextCompat.getMainExecutor(context),
+        )
+    }
+
+    fun release() {
+        controller?.release()
+        controller = null
+        future = null
+        _state.value = State()
+    }
+
+    private fun itemOf(song: Song, url: String): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(song.id.toString())
+            .setUri(url)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(song.name)
+                    .setArtist(song.artist)
+                    .setAlbumTitle(song.album)
+                    .apply {
+                        if (song.cover.isNotBlank()) setArtworkUri(song.cover.toUri())
+                    }
+                    .setIsBrowsable(false)
+                    .setIsPlayable(true)
+                    .build(),
+            )
+            .build()
+
+    /**
+     * 播放一个队列。
+     *
+     * @param songs 队列（顺序即播放顺序）
+     * @param urls songId -> 播放地址，取不到地址的歌曲会被跳过
+     * @param startId 从哪首开始
+     */
+    fun play(songs: List<Song>, urls: Map<Long, String>, startId: Long) {
+        val mediaController = controller ?: return
+        val playable = songs.filter { urls[it.id] != null }
+        if (playable.isEmpty()) {
+            _state.value = _state.value.copy(error = "没有可播放的歌曲（可能都是 VIP 专享）")
+            return
+        }
+        var index = playable.indexOfFirst { it.id == startId }
+        if (index < 0) index = 0
+
+        val items = playable.map { itemOf(it, urls.getValue(it.id)) }
+        _state.value = _state.value.copy(
+            queue = playable,
+            index = index,
+            durationMs = playable[index].durationMs,
+            error = null,
+        )
+        mediaController.setMediaItems(items, index, 0L)
+        mediaController.prepare()
+        mediaController.play()
+    }
+
+    fun toggle() {
+        val mediaController = controller ?: return
+        if (mediaController.isPlaying) mediaController.pause() else mediaController.play()
+        refresh()
+    }
+
+    fun next() {
+        val mediaController = controller ?: return
+        if (mediaController.hasNextMediaItem()) {
+            mediaController.seekToNextMediaItem()
+        } else {
+            mediaController.seekTo(0, 0L)
+        }
+        refresh()
+    }
+
+    fun previous() {
+        val mediaController = controller ?: return
+        // 播放超过 3 秒先回到开头，符合常见音乐 App 习惯
+        if (mediaController.currentPosition > 3_000L) {
+            mediaController.seekTo(0L)
+        } else if (mediaController.hasPreviousMediaItem()) {
+            mediaController.seekToPreviousMediaItem()
+        } else {
+            mediaController.seekTo(0L)
+        }
+        refresh()
+    }
+
+    fun seekTo(positionMs: Long) {
+        controller?.seekTo(positionMs.coerceAtLeast(0L))
+        refresh()
+    }
+
+    /** 播放进度轮询（界面里按需调用） */
+    fun refresh() {
+        val mediaController = controller
+        if (mediaController == null) {
+            _state.value = _state.value.copy(connected = false)
+            return
+        }
+        val current = _state.value
+        val index = mediaController.currentMediaItemIndex
+        val duration = mediaController.duration
+        val fallbackDuration = current.queue.getOrNull(index)?.durationMs ?: 0L
+        _state.value = current.copy(
+            connected = true,
+            playing = mediaController.isPlaying,
+            index = index,
+            positionMs = mediaController.currentPosition.coerceAtLeast(0L),
+            durationMs = if (duration != C.TIME_UNSET && duration > 0) duration else fallbackDuration,
+        )
+    }
+
+    fun durationOfCurrent(): Long {
+        val duration = controller?.duration ?: C.TIME_UNSET
+        return if (duration != C.TIME_UNSET && duration > 0) {
+            duration
+        } else {
+            _state.value.current?.durationMs ?: 0L
+        }
+    }
+
+    fun clearError() {
+        _state.value = _state.value.copy(error = null)
+    }
+}
