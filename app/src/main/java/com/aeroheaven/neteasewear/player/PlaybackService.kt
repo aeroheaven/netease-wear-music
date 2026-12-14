@@ -6,6 +6,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.aeroheaven.neteasewear.MainActivity
@@ -43,7 +44,9 @@ class PlaybackService : MediaSessionService() {
             .setReadTimeoutMs(20_000)
 
         val player = ExoPlayer.Builder(this)
-            .setDataSourceFactory(dataSourceFactory)
+            // ExoPlayer.Builder 没有 setDataSourceFactory，
+            // 要通过 DefaultMediaSourceFactory 把自定义 DataSource 传进去
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             // 第二个参数 handleAudioFocus = true
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
