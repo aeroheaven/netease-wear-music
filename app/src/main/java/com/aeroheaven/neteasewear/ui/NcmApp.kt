@@ -313,6 +313,9 @@ fun NcmApp(
                 loggedIn = true
                 nav.reset(Screen.Home)
                 feed.loadHome()
+                // 刚登录完就把收藏歌单和红心列表拉回来，
+                // 否则「我的」页要再点一次刷新、播放页红心也一直是灰的
+                feed.loadMine(force = true)
             }
 
             Screen.Home -> HomeScreen(
@@ -343,6 +346,10 @@ fun NcmApp(
                 onTabChange = { feed.tab = it },
                 onPlaySong = { song -> playSong(song, feed.hotSongs.ifEmpty { feed.dailySongs }) },
                 onLongPressSong = { song -> actionSong = song },
+                onHeartMode = {
+                    val seed = playerState.current ?: feed.dailySongs.firstOrNull()
+                    if (seed == null) toast("先点一首歌，再用心动模式") else startHeartMode(seed)
+                },
                 onRetry = { feed.loadHome() },
             )
 

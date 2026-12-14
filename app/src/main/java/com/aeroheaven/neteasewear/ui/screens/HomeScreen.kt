@@ -80,6 +80,8 @@ fun HomeScreen(
     onPlaySong: (Song) -> Unit,
     /** 长按歌曲弹出操作面板（喜欢 / 心动 / 歌手 / 专辑） */
     onLongPressSong: (Song) -> Unit = {},
+    /** 首页的「心动模式」卡片：以当前播放（或推荐第一首）为种子 */
+    onHeartMode: () -> Unit = {},
     onRetry: () -> Unit,
 ) {
     WatchScreen {
@@ -117,6 +119,14 @@ fun HomeScreen(
                                 subtitle = "今日限定好歌推荐",
                                 cover = dailySongs.firstOrNull()?.cover,
                                 onClick = onOpenDaily,
+                            )
+                        }
+                        item(key = "heart") {
+                            FeatureCard(
+                                title = "心动模式",
+                                subtitle = "边听边换，不用挑歌",
+                                cover = nowPlaying.current?.cover ?: dailySongs.firstOrNull()?.cover,
+                                onClick = onHeartMode,
                             )
                         }
                         ranks.forEach { rank ->
