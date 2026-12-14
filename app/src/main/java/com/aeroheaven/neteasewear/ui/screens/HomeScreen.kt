@@ -203,7 +203,7 @@ fun HomeScreen(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(text = "${playlist.trackCount} 首", fontSize = 10.sp, color = Muted)
+                            Text(text = playlist.sizeLabel, fontSize = 10.sp, color = Muted)
                         }
                     }
                 }

@@ -173,7 +173,7 @@ fun SearchScreen(
                     1 -> items(playlists, key = { "pl-${it.id}" }) { playlist ->
                         EntryRow(
                             title = playlist.name,
-                            subtitle = "${playlist.trackCount} 首 · ${playlist.creator}",
+                            subtitle = playlist.byLine,
                         ) { onOpenPlaylist(playlist) }
                     }
 

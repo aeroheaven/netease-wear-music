@@ -20,9 +20,29 @@ data class Playlist(
     val id: Long,
     val name: String,
     val cover: String,
+    /** 曲目数；推荐位接口不返回这个字段，为 0 表示「未知」，不能拿播放量顶替 */
     val trackCount: Int,
     val creator: String,
-)
+    /** 播放量（推荐歌单接口给的是 playCount） */
+    val playCount: Long = 0,
+) {
+    /** 一行副标题：有曲目数就显示「N 首」，否则显示「xx万 播放」 */
+    val sizeLabel: String
+        get() = when {
+            trackCount > 0 -> "$trackCount 首"
+            playCount > 0 -> "${formatPlayCount(playCount)} 播放"
+            else -> "歌单"
+        }
+
+    val byLine: String get() = if (creator.isBlank()) sizeLabel else "$sizeLabel · $creator"
+}
+
+/** 12345678 -> 1234.6万 */
+fun formatPlayCount(count: Long): String = when {
+    count >= 100_000_000 -> "%.1f亿".format(count / 100_000_000.0)
+    count >= 10_000 -> "%.1f万".format(count / 10_000.0)
+    else -> count.toString()
+}
 
 /** 歌手 */
 data class Artist(val id: Long, val name: String, val cover: String)

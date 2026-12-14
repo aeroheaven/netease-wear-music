@@ -50,6 +50,10 @@ object PlayerHolder {
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
 
+    /** 连不上服务时要用它重新发起连接，所以留着 */
+    private var appContext: Context? = null
+    private var connecting = false
+
     /** 控制器还没连上时先记住期望的模式，连上后立即应用 */
     private var desiredMode: PlayMode = PlayMode.Sequence
 
@@ -58,19 +62,42 @@ object PlayerHolder {
 
     /** 在 Activity 启动时调用一次 */
     fun connect(context: Context) {
-        if (future != null) return
+        appContext = context.applicationContext
+        if (future != null || connecting) return
+        connecting = true
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val pending = MediaController.Builder(context, token).buildAsync()
         future = pending
         pending.addListener(
             {
+                connecting = false
                 controller = runCatching { pending.get() }.getOrNull()
-                _state.value = _state.value.copy(connected = controller != null)
-                setPlayMode(desiredMode)
-                refresh()
+                _state.value = _state.value.copy(
+                    connected = controller != null,
+                    error = if (controller == null) _state.value.error else null,
+                )
+                if (controller != null) {
+                    setPlayMode(desiredMode)
+                    refresh()
+                }
             },
             ContextCompat.getMainExecutor(context),
         )
+    }
+
+    /**
+     * 服务进程被系统回收、或首次 connect 失败时把控制器捞回来。
+     *
+     * @return 是否已经连上（true 时调用方可以直接继续播放）
+     */
+    fun ensureConnected(): Boolean {
+        controller?.let {
+            _state.value = _state.value.copy(connected = true)
+            return true
+        }
+        val context = appContext ?: return false
+        connect(context)
+        return false
     }
 
     fun release() {
@@ -105,8 +132,19 @@ object PlayerHolder {
      * @param urls songId -> 播放地址，取不到地址的歌曲会被跳过
      * @param startId 从哪首开始
      */
-    fun play(songs: List<Song>, urls: Map<Long, String>, startId: Long) {
-        val mediaController = controller ?: return
+    /**
+     * 提交播放队列。
+     *
+     * @return 是否真正下发给播放器；`false` 时 [State.error] 会带上原因，界面需要提示用户
+     */
+    fun play(songs: List<Song>, urls: Map<Long, String>, startId: Long): Boolean {
+        val mediaController = controller ?: run {
+            _state.value = _state.value.copy(error = "播放器未就绪，正在重连，请再点一次")
+            ensureConnected()
+            return false
+        }
+        // cookie 可能刚变（登录 / 扫码 / 退出），下发前先同步一份
+        PlayerNetwork.refresh()
         val playable = songs.filter { urls[it.id] != null }
         if (playable.isEmpty()) {
             _state.value = _state.value.copy(error = "没有可播放的歌曲（可能都是 VIP 专享）")
@@ -114,6 +152,7 @@ object PlayerHolder {
         }
         var index = playable.indexOfFirst { it.id == startId }
         if (index < 0) index = 0
+        val skipped = songs.size - playable.size
 
         val items = playable.map { itemOf(it, urls.getValue(it.id)) }
         _state.value = _state.value.copy(
@@ -125,6 +164,12 @@ object PlayerHolder {
         mediaController.setMediaItems(items, index, 0L)
         mediaController.prepare()
         mediaController.play()
+        if (skipped > 0) {
+            _state.value = _state.value.copy(
+                error = "有 $skipped 首无法播放（VIP 或已下架）已自动跳过",
+            )
+        }
+        return true
     }
 
     fun toggle() {

@@ -45,6 +45,8 @@ fun SettingsScreen(
     uid: String,
     avatar: String,
     quality: String,
+    /** 实际生效的音质（账号权限不够时会自动降档），与 quality 不同时提示出来 */
+    appliedQuality: String = "",
     uiScale: Float,
     autoFit: Boolean,
     edgeInset: Float,
@@ -121,7 +123,11 @@ fun SettingsScreen(
                 val label = Prefs.QUALITY_LABELS[quality] ?: quality
                 NavRow(
                     title = "音质",
-                    subtitle = label,
+                    subtitle = if (appliedQuality.isNotBlank() && appliedQuality != quality) {
+                        "$label · 实际 ${Prefs.QUALITY_LABELS[appliedQuality] ?: appliedQuality}"
+                    } else {
+                        label
+                    },
                     leading = { Icon(MiuixIcons.VolumeUp, null, tint = Muted, modifier = Modifier.size(17.dp)) },
                     onClick = {
                         val keys = Prefs.QUALITY_LABELS.keys.toList()

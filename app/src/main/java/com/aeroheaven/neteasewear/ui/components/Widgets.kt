@@ -38,7 +38,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -53,20 +58,71 @@ import com.aeroheaven.neteasewear.ui.Accent
 import com.aeroheaven.neteasewear.ui.LocalEdgeInset
 import com.aeroheaven.neteasewear.ui.SurfaceLow
 import java.net.HttpURLConnection
+import java.util.concurrent.ConcurrentHashMap
 import java.net.URL
 
 /** 次要文字色：黑底上仍能看清的灰（#9A9AA2 对纯黑约 6.7:1） */
 val Muted = Color(0xFF9A9AA2)
 
-private val imageCache = object : LruCache<String, ImageBitmap>(16) {}
+/**
+ * 封面内存缓存。
+ *
+ * 手表进程常被压到 60~100MB 的堆上限，`LruCache(16)` 这种「按张数」限制是没意义的：
+ * 一张 460px 的 ARGB_8888 封面就是 0.85MB，16 张已经 13MB。这里改成**按字节**限制 12MB。
+ */
+private const val IMAGE_CACHE_BYTES = 12 * 1024 * 1024
+
+private val imageCache = object : LruCache<String, ImageBitmap>(IMAGE_CACHE_BYTES) {
+    override fun sizeOf(key: String, value: ImageBitmap): Int = value.byteCount
+}
 
 /**
  * 手表是 320~450dpi，78dp 的封面要 350px 以上才不糊。
  * 网易云的 `param` 参数可以直接让服务端给合适尺寸，比本地放大清楚得多。
  */
-private suspend fun loadImage(rawUrl: String, requestPx: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+/**
+ * 正在下载中的地址 -> Deferred。
+ *
+ * 列表里同一张封面常被多行同时引用（同一歌手的多首歌），快速滚动时 Composable
+ * 还会反复重建；没有这一步就会对同一个 CDN 发好几份请求。
+ */
+private val inFlight = ConcurrentHashMap<String, CompletableDeferred<ImageBitmap?>>()
+
+/** 明确失败过的地址，冷却期内不再重试（失败一次可能要耗掉 8 秒超时） */
+private val failedAt = ConcurrentHashMap<String, Long>()
+
+private const val FAIL_COOLDOWN_MS = 60_000L
+
+/**
+ * 下载协程挂在独立的 scope 上：某一行的 Composable 被回收时不该取消掉
+ * 别人也在等的同一份下载。
+ */
+private val imageScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+private suspend fun loadImage(rawUrl: String, requestPx: Int): ImageBitmap? {
     val url = if (rawUrl.contains("?")) rawUrl else "$rawUrl?param=${requestPx}y$requestPx"
-    imageCache.get(url)?.let { return@withContext it }
+    imageCache.get(url)?.let { return it }
+    val failed = failedAt[url]
+    if (failed != null && System.currentTimeMillis() - failed < FAIL_COOLDOWN_MS) return null
+
+    val deferred = inFlight.getOrPut(url) {
+        CompletableDeferred<ImageBitmap?>().also { promise ->
+            imageScope.launch {
+                val bitmap = runCatching { downloadCover(url) }.getOrNull()
+                if (bitmap == null) failedAt[url] = System.currentTimeMillis() else imageCache.put(url, bitmap)
+                promise.complete(bitmap)
+                inFlight.remove(url)
+            }
+        }
+    }
+    return try {
+        deferred.await()
+    } catch (_: CancellationException) {
+        null
+    }
+}
+
+private suspend fun downloadCover(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
     val options = BitmapFactory.Options().apply {
         inPreferredConfig = Bitmap.Config.ARGB_8888
         inScaled = false
@@ -88,7 +144,7 @@ private suspend fun loadImage(rawUrl: String, requestPx: Int): ImageBitmap? = wi
             conn.setRequestProperty("Referer", "https://music.163.com/")
             conn.inputStream.use { BitmapFactory.decodeStream(it, null, options) }?.asImageBitmap()
         }.getOrNull()
-    bitmap?.also { imageCache.put(url, it) }
+    bitmap
 }
 
 /** 极简网络图片（手表上封面只有几十像素，不值得引入完整图片库） */

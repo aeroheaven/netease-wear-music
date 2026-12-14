@@ -187,11 +187,18 @@ fun NcmApp(
 
     val playerState by PlayerHolder.state.collectAsState()
 
-    // 播放进度轮询
-    LaunchedEffect(Unit) {
+    // 播放进度轮询：播放中 400ms（进度条要顺），暂停 2s，没连上服务 5s 再试，
+    // 避免手表上一直空转耗电
+    LaunchedEffect(playerState.playing, playerState.connected) {
+        val interval = when {
+            playerState.playing -> 400L
+            playerState.connected -> 2_000L
+            else -> 5_000L
+        }
         while (true) {
+            if (!playerState.connected) PlayerHolder.ensureConnected()
             PlayerHolder.refresh()
-            delay(600)
+            delay(interval)
         }
     }
 
@@ -361,7 +368,9 @@ fun NcmApp(
         booting = false
     }
 
-    BackHandler(enabled = nav.canGoBack) { nav.pop() }
+    BackHandler(enabled = actionSong != null || nav.canGoBack) {
+        if (actionSong != null) actionSong = null else nav.pop()
+    }
 
     fun loadSongs(
         title: String,
@@ -387,7 +396,20 @@ fun NcmApp(
         scope.launch {
             runCatching { repo.songUrls(queue.map { it.id }) }
                 .onSuccess { urls ->
-                    PlayerHolder.play(queue, urls, song.id)
+                    if (urls.isEmpty()) {
+                        toast("这些歌都拿不到播放地址（VIP / 下架 / 版权限制）")
+                        return@onSuccess
+                    }
+                    val started = PlayerHolder.play(queue, urls, song.id)
+                    if (!started) {
+                        toast(PlayerHolder.state.value.error ?: "播放器没连上")
+                        return@onSuccess
+                    }
+                    // 自动降档成功时提示一下，别让用户以为音质没切
+                    val applied = prefs.qualityApplied
+                    if (applied.isNotBlank() && applied != prefs.quality) {
+                        toast("当前账号播不了「${Prefs.QUALITY_LABELS[prefs.quality] ?: prefs.quality}」，已用「${Prefs.QUALITY_LABELS[applied] ?: applied}」播放")
+                    }
                     prefs.addRecent(
                         org.json.JSONObject().apply {
                             put("id", song.id)
@@ -420,16 +442,24 @@ fun NcmApp(
             toast("心动模式加载中…")
             runCatching { repo.heartMode(song.id, currentPlaylistId, 20) }
                 .onSuccess { list ->
-                    if (list.isEmpty()) {
-                        toast("心动模式没返回歌曲，从歌单里长按试试")
+                    // 非歌单场景（榜单 / 云盘 / 搜索）接口常返回空，退回每日推荐兜底
+                    val fallback = list.isEmpty()
+                    val resolved = if (fallback) {
+                        runCatching { repo.recommendSongs() }.getOrDefault(emptyList())
+                    } else {
+                        list
+                    }
+                    if (resolved.isEmpty()) {
+                        toast("心动模式没返回歌曲，从歌单页进入试试")
                         return@onSuccess
                     }
+                    if (fallback) toast("这里没有歌单上下文，用每日推荐代替心动模式")
                     // 直接替换播放队列，播放页留在原地
-                    songsTitle = "心动模式"
-                    songs = list
+                    songsTitle = if (fallback) "心动模式（推荐兜底）" else "心动模式"
+                    songs = resolved
                     songsError = null
                     songsLoading = false
-                    playSong(list.first(), list)
+                    playSong(resolved.first(), resolved)
                 }
                 .onFailure { toast(it.message ?: "心动模式失败") }
         }
@@ -675,6 +705,7 @@ fun NcmApp(
                 uid = prefs.uid,
                 avatar = prefs.avatar,
                 quality = quality,
+                appliedQuality = prefs.qualityApplied,
                 uiScale = uiScale,
                 autoFit = autoFit,
                 edgeInset = edgeInset,
@@ -714,6 +745,8 @@ fun NcmApp(
                 onQualityChange = {
                     quality = it
                     prefs.quality = it
+                    // 清掉上次的实际档位，避免提示串台
+                    prefs.qualityApplied = ""
                     toast("音质已切换为 ${Prefs.QUALITY_LABELS[it] ?: it}")
                 },
                 onUiScaleChange = onUiScaleChange,

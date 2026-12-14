@@ -35,13 +35,13 @@ class PlaybackService : MediaSessionService() {
 
         // 播放直链由网易 CDN 提供，缺少 UA / Referer / Cookie 时会返回 403，
         // 表现就是「点了没声音」。这些值统一从 Rust 核心取，和 API 用的是同一份 cookie。
-        val (userAgent, extraHeaders) = NcmBridge.playerHeaders()
         val dataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(userAgent)
-            .setDefaultRequestProperties(extraHeaders)
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
+        // header 交给 PlayerNetwork 统一维护，登录 / 换 cookie 后能立即生效
+        PlayerNetwork.factory = dataSourceFactory
+        PlayerNetwork.refresh()
 
         val player = ExoPlayer.Builder(this)
             // ExoPlayer.Builder 没有 setDataSourceFactory，
@@ -82,6 +82,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        PlayerNetwork.factory = null
         mediaSession?.run {
             player.release()
             release()

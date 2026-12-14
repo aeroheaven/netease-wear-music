@@ -19,6 +19,16 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_QUALITY, "exhigh") ?: "exhigh"
         set(value) = sp.edit { putString(KEY_QUALITY, value) }
 
+    /**
+     * 上一次真正取到播放地址的音质。
+     *
+     * 选了无损但不是会员时接口会整批返回空，仓储层会自动降档，
+     * 这里把「实际播的是哪一档」记下来给设置页显示。
+     */
+    var qualityApplied: String
+        get() = sp.getString(KEY_QUALITY_APPLIED, "").orEmpty()
+        set(value) = sp.edit { putString(KEY_QUALITY_APPLIED, value) }
+
     var uid: String
         get() = sp.getString(KEY_UID, "").orEmpty()
         set(value) = sp.edit { putString(KEY_UID, value) }
@@ -50,9 +60,9 @@ class Prefs(context: Context) {
         get() = sp.getFloat(KEY_EDGE, 8f).coerceIn(0f, 24f)
         set(value) = sp.edit { putFloat(KEY_EDGE, value.coerceIn(0f, 24f)) }
 
-    /** 播放模式：sequence / repeatOne / repeatAll / shuffle */
+    /** 播放模式，存的是 [com.aeroheaven.neteasewear.player.PlayMode] 的 name */
     var playMode: String
-        get() = sp.getString(KEY_PLAY_MODE, "sequence") ?: "sequence"
+        get() = sp.getString(KEY_PLAY_MODE, "Sequence") ?: "Sequence"
         set(value) = sp.edit { putString(KEY_PLAY_MODE, value) }
 
     /** 已同意的使用协议版本；低于 [TERMS_VERSION] 时启动会先要求同意 */
@@ -93,6 +103,7 @@ class Prefs(context: Context) {
     companion object {
         private const val KEY_COOKIE = "cookie"
         private const val KEY_QUALITY = "quality"
+        private const val KEY_QUALITY_APPLIED = "quality_applied"
         private const val KEY_UID = "uid"
         private const val KEY_NICKNAME = "nickname"
         private const val KEY_AVATAR = "avatar"

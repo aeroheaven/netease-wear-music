@@ -12,6 +12,16 @@ import org.json.JSONObject
  */
 class NcmRepository(private val prefs: Prefs) {
 
+    companion object {
+        /** 取不到地址时的降档顺序 */
+        private val QUALITY_FALLBACK = mapOf(
+            "hires" to listOf("lossless", "exhigh", "standard"),
+            "lossless" to listOf("exhigh", "standard"),
+            "exhigh" to listOf("higher", "standard"),
+            "higher" to listOf("standard"),
+        )
+    }
+
     // ------------------------------------------------------------------ 基础
 
     private fun unwrap(result: JSONObject): JSONObject {
@@ -214,8 +224,30 @@ class NcmRepository(private val prefs: Prefs) {
      * 批量取播放地址。
      * 返回 `songId -> url`，无法播放（VIP / 下架）的歌曲不会出现在结果里。
      */
-    suspend fun songUrls(ids: List<Long>, quality: String = prefs.quality): Map<Long, String> {
+    suspend fun songUrls(
+        ids: List<Long>,
+        quality: String = prefs.quality,
+    ): Map<Long, String> {
         if (ids.isEmpty()) return emptyMap()
+        // 非会员选了无损 / Hi-Res 时会全部拿不到地址，按档位往下退，
+        // 至少让用户能听到声音，而不是直接报「没有可播放的歌曲」
+        val ladder = buildList {
+            add(quality)
+            QUALITY_FALLBACK[quality]?.let { addAll(it) }
+        }.distinct()
+        var last: Map<Long, String> = emptyMap()
+        for (level in ladder) {
+            last = requestUrls(ids, level)
+            if (last.isNotEmpty()) {
+                if (level != quality) prefs.qualityApplied = level
+                return last
+            }
+        }
+        prefs.qualityApplied = ladder.last()
+        return last
+    }
+
+    private suspend fun requestUrls(ids: List<Long>, quality: String): Map<Long, String> {
         val data = call("songUrl") {
             put("ids", JSONArray(ids))
             put("quality", quality)
@@ -456,9 +488,8 @@ private fun JSONArray.toPlaylists(): List<Playlist> = buildList {
                 cover = item.optString("coverImgUrl")
                     .ifBlank { item.optString("picUrl") }
                     .ifBlank { item.optString("coverUrl") },
-                trackCount = item.optInt("trackCount").takeIf { it > 0 }
-                    ?: item.optInt("playCount").takeIf { it > 0 }
-                    ?: 0,
+                trackCount = item.optInt("trackCount"),
+                playCount = item.optLong("playCount"),
                 creator = item.optJSONObject("creator")?.optString("nickname").orEmpty(),
             ),
         )
