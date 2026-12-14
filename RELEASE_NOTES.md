@@ -1,0 +1,31 @@
+# 手表端网易云音乐（Wear OS / 华强北方形表）
+
+UI 用 Miuix，协议与加密在 Rust 层（`libncm_core.so`），全部由 GitHub Actions 自动构建发布。
+
+## v1.4.0 修复
+
+- **音乐无法播放**：根因是 targetSdk 36 默认禁止明文流量，而网易云音频直链是 `http://m10.music.126.net/...`。已放行 cleartext 并新增 `network_security_config.xml`；播放器改用 `DefaultHttpDataSource` 补齐 UA / Referer / Cookie（缺这些会被 CDN 判 403）。
+- **歌单 / 封面图片不显示**：图片下载从 `URL.openStream()` 改为走 Rust 的 `fetchBytes`，可访问 http 直链、带 UA/Referer/Cookie；系统栈仅作兜底。
+- **看不到自己的收藏**：两个独立原因——
+  1. 代码里有 `userPlaylists()` 但没有任何界面入口，已新增「我的 → 我的收藏」和首页「我的歌单」页签（空态可点击重试）；
+  2. `user_id()` 误把登录 token `MUSIC_U` 当 uid 返回，用它请求歌单接口只会拿到空列表。已改为读 cookie 的 `userId`，并在 `account()` 成功时回填，`PERSISTED` 补上 `userId` 防重启丢失。
+- **网络请求内置根证书**：Rust 侧显式使用 `rustls-tls-webpki-roots`（内置 Mozilla 根证书），不依赖设备系统信任库——魔改 ROM 上系统 CA 常被删减或过期。
+
+## 安装
+
+签名从 v1.2.0 起固定，直接安装即可覆盖升级：
+
+```
+SHA1   44:88:E5:CA:40:31:B7:66:1D:39:AA:B4:21:32:80:65:E1:91:F6:AA
+SHA256 51:F8:B4:0C:11:A8:3D:B8:D7:25:A2:AA:70:87:AA:69:CE:99:48:33:79:68:F3:F2:92:33:11:20:8E:36:46:E1
+```
+
+## 历史版本
+
+| 版本 | 说明 |
+|---|---|
+| v1.0.0 | 首个可用版本：登录 / 首页 / 歌单 / 播放 / 歌词 / 搜索 |
+| v1.1.0 | 扫码登录、后台播放（Media3 前台服务 + MediaSession） |
+| v1.2.0 | 固定签名密钥，支持覆盖升级 |
+| v1.3.0 | 真机适配：等比自适应放大、修复渲染发虚、R 角边缘留白可调 |
+| v1.4.0 | 修复封面 / 播放 / 收藏，网络请求改用内置根证书 |

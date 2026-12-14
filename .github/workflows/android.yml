@@ -113,10 +113,145 @@ jobs:
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
           "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | head -6
 
-      - name: Upload APK
+      - name: Upload APK (artifact)
         uses: actions/upload-artifact@v4
         with:
           name: netease-wear-music-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      # 同一份 APK 用固定文件名落到工作区，release job 直接取用
+      - name: Stage APK for release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -1)
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p release-staging
+          cp app/build/outputs/apk/debug/app-debug.apk \
+             "release-staging/netease-wear-music-${VERSION}-debug.apk"
+          ls -lh release-staging/
+          echo "SHA256=$(sha256sum "release-staging/netease-wear-music-${VERSION}-debug.apk" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: Upload APK (release staging)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-staging
+          path: release-staging/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  # 构建成功后自动发 Release：版本号取自 app/build.gradle.kts 的 versionName，
+  # 已存在同名 tag 时不会覆盖（避免重复推送打乱已发布的包）。
+  release:
+    name: Publish release
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download staged APK
+        uses: actions/download-artifact@v4
+        with:
+          name: release-staging
+          path: release-staging
+
+      - name: Resolve version
+        id: ver
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -1)
+          if [ -z "$VERSION" ]; then echo "无法解析 versionName"; exit 1; fi
+          APK="release-staging/netease-wear-music-${VERSION}-debug.apk"
+          if [ ! -f "$APK" ]; then echo "找不到 $APK"; ls -R release-staging; exit 1; fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$APK" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "版本 $VERSION / $(ls -lh "$APK" | awk '{print $5}')"
+
+      - name: Create release and upload APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          V="${{ steps.ver.outputs.version }}"
+          APK="${{ steps.ver.outputs.apk }}"
+          SHA="${{ steps.ver.outputs.sha256 }}"
+          NOTES="自动构建发布。
+
+          - 提交：${{ github.sha }}
+          - 版本：${V}（versionCode 见 app/build.gradle.kts）
+          - SHA256：${SHA}
+
+          签名固定，可直接覆盖安装旧版本。"
+          # 仓库里若写了 RELEASE_NOTES.md，拼在自动摘要后面作为正文
+          if [ -f RELEASE_NOTES.md ]; then
+            NOTES="$(printf '%s\n\n%s' "$NOTES" "$(cat RELEASE_NOTES.md)")"
+          fi
+
+          # 已有同名 Release 时不重复创建，只把资产更新为本次构建产物（覆盖式，保持与 main 一致）
+          if gh release view "v${V}" >/dev/null 2>&1; then
+            echo "::notice::Release v${V} 已存在，更新资产"
+            gh release upload "v${V}" "$APK" --clobber
+          else
+            gh release create "v${V}" "$APK" --title "v${V}" --target "${{ github.sha }}" --notes "$NOTES"
+            echo "::notice::已创建 Release v${V}"
+          fi
+          gh release view "v${V}" --json tagName,assets \
+            --jq '"tag: \(.tagName)\nassets: \([.assets[].name] | join(", "))"'
+
+      # 可选：把 Release 直链交给网盘离线下载，自动同步到 skill 约定目录。
+      # 未配置 PAN_USERNAME / PAN_PASSWORD / PAN_BASE_URL 时静默跳过。
+      - name: Mirror APK to cloud drive
+        continue-on-error: true
+        env:
+          PAN_BASE_URL: ${{ secrets.PAN_BASE_URL }}
+          PAN_USERNAME: ${{ secrets.PAN_USERNAME }}
+          PAN_PASSWORD: ${{ secrets.PAN_PASSWORD }}
+          PAN_REMOTE_DIR: ${{ secrets.PAN_REMOTE_DIR }}
+          V: ${{ steps.ver.outputs.version }}
+          SHA: ${{ steps.ver.outputs.sha256 }}
+        run: |
+          if [ -z "$PAN_USERNAME" ] || [ -z "$PAN_PASSWORD" ]; then
+            echo "::notice::未配置网盘 Secrets，跳过同步"
+            exit 0
+          fi
+          BASE="${PAN_BASE_URL:-https://pan.qazqqaazz.dpdns.org}"
+          DIR="${PAN_REMOTE_DIR:-/网盘/移动云盘/agent/apk}"
+          NAME="netease-wear-music-${V}-debug.apk"
+          # 必须带浏览器 UA（Cloudflare 按 UA 拦截）、token 不能加 Bearer 前缀
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+          TOK=$(curl -s --max-time 30 -H "User-Agent: $UA" -H "Content-Type: application/json" \
+            -X POST "$BASE/api/auth/login" \
+            -d "{\"username\":\"$PAN_USERNAME\",\"password\":\"$PAN_PASSWORD\"}" \
+            | python3 -c "import sys,json;print(json.load(sys.stdin).get('data',{}).get('token',''))")
+          if [ -z "$TOK" ]; then echo "::warning::网盘登录失败"; exit 0; fi
+          curl -s --max-time 60 -X POST -H "Authorization: $TOK" -H "User-Agent: $UA" \
+            -H "Content-Type: application/json" "$BASE/api/fs/add_offline_download" \
+            -d "{\"path\":\"$DIR\",\"urls\":[\"https://gh-proxy.org/https://github.com/${{ github.repository }}/releases/download/v${V}/${NAME}\"],\"tool\":\"SimpleHttp\",\"delete_policy\":\"delete_on_upload_succeed\"}" \
+            | head -c 300
+          echo
+          # 任务进度接口在该实例返回 HTML，改为轮询目录；21MB 约 5 分钟
+          for i in $(seq 1 24); do
+            sleep 15
+            R=$(curl -s --max-time 20 -X POST -H "Authorization: $TOK" -H "User-Agent: $UA" \
+              -H "Content-Type: application/json" "$BASE/api/fs/list" \
+              -d "{\"path\":\"$DIR\",\"page\":1,\"per_page\":100}")
+            SIZE=$(echo "$R" | python3 -c "
+          import json,sys
+          try: d=json.load(sys.stdin)
+          except Exception: print(''); raise SystemExit
+          for x in (d.get('data') or {}).get('content') or []:
+              if x.get('name')=='${NAME}': print(x.get('size')); break
+          else: print('')")
+            echo "[$i] 网盘已有 $SIZE 字节"
+            if [ -n "$SIZE" ] && [ "$SIZE" != "0" ]; then
+              echo "::notice::已同步到网盘 $DIR/$NAME"
+              exit 0
+            fi
+          done
+          echo "::warning::网盘同步超时，稍后可手动执行 scripts/offline.sh"
