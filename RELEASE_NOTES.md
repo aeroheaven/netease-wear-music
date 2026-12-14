@@ -1,9 +1,9 @@
-# v1.5.3 更新内容
+# v1.5.4 更新内容
 
-- **不再跟随系统日间夜间**：主题父类从 `Theme.DeviceDefault` 改为 `Theme.Material.NoActionBar`，
-  并关闭 `forceDarkAllowed`，只保留一套暗色
-- **修「文字莫名其妙消失」**：Miuix 暗色默认值里 `onSurfaceContainerHigh = #666666`、
-  `onSecondaryContainer = #7C7C7C`、`onSurfaceContainerVariant = #737373`，
-  配近黑容器等于深灰压深灰。现在把 `on*` 全部显式设为白色系
-- 正文统一黑底白字；次要说明文字用 `#9A9AA2`（对纯黑约 6.7:1）
-- 评论区用户名用淡蓝 `#7FB6FF` 区分，正文纯白
+- **修「首页歌单名不显示」**：根因是 Miuix 的 `LocalContentColor` 默认 `Color.Black`，
+  而 `MiuixTheme` 不提供它，只有 `Card`/`Surface` 内部才覆盖——于是 Card 外面的 `Text`
+  全是黑字压黑底。现在在主题根部提供白色默认值
+- **修「进榜单子页返回后跳回推荐」**：首页页签状态从 `HomeScreen` 内部提到 `NcmApp`，
+  进子页返回不再重置
+- **新增搜索热榜**：搜索页空态显示热搜列表（前三名高亮），点一条直接搜；
+  接口 `/weapi/hotsearchlist/get`（对照 NeteaseCloudMusicApi 的 search_hot_detail.js）

@@ -155,6 +155,7 @@ fn dispatch(method: &str, args: &Value) -> String {
             "songDetail" => client.song_detail(&ids("ids"))?,
             "lyric" => client.lyric(&s("id"))?,
             "search" => client.search(&s("keyword"), num("offset", 0), num("limit", 50))?,
+            "searchHot" => client.search_hot()?,
             "recommendSongs" => client.recommend_songs()?,
             "recommendPlaylists" => client.recommend_playlists()?,
             "like" => client.like(&s("id"), args.get("like").and_then(Value::as_bool).unwrap_or(true))?,

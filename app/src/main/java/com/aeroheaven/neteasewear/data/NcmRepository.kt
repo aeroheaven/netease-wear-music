@@ -250,6 +250,19 @@ class NcmRepository(private val prefs: Prefs) {
         return result
     }
 
+    /** 搜索热榜关键词（`/weapi/hotsearchlist/get`，返回 `{data:[{searchWord,...}]}`） */
+    suspend fun searchHot(): List<String> {
+        val data = call("searchHot")
+        requireOk(data)
+        val array = data.optJSONArray("data") ?: return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val word = array.optJSONObject(i)?.optString("searchWord").orEmpty()
+                if (word.isNotBlank()) add(word)
+            }
+        }
+    }
+
     // ---------------------------------------------------------- 评论写操作
 
     /** 点赞 / 取消点赞某条评论 */

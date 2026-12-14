@@ -74,13 +74,14 @@ fun HomeScreen(
     onOpenPlaylist: (Playlist) -> Unit,
     onMorePlaylists: () -> Unit,
     onReloadMine: () -> Unit,
+    /** 页签状态由外部持有，避免进子页返回后被重置 */
+    tab: Int,
+    onTabChange: (Int) -> Unit,
     onPlaySong: (Song) -> Unit,
     onRetry: () -> Unit,
 ) {
-    var tab by remember { mutableStateOf(0) }
-
     WatchScreen {
-        TopTabs(tabs = TABS, selected = tab, onSelect = { tab = it })
+        TopTabs(tabs = TABS, selected = tab, onSelect = onTabChange)
 
         when {
             loading && dailySongs.isEmpty() && hotSongs.isEmpty() -> LoadingBox()

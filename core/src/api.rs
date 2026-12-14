@@ -590,6 +590,14 @@ impl NcmClient {
         self.weapi("/weapi/song/lyric", params)
     }
 
+    /// 搜索热榜（热搜关键词）
+    ///
+    /// 对照 NeteaseCloudMusicApi 的 module/search_hot_detail.js：
+    /// `/api/hotsearchlist/get` + weapi → 实际路径 `/weapi/hotsearchlist/get`，无参数。
+    pub fn search_hot(&mut self) -> Result<Value> {
+        self.weapi("/weapi/hotsearchlist/get", Map::new())
+    }
+
     pub fn search(&mut self, keyword: &str, offset: u32, limit: u32) -> Result<Value> {
         let mut params = Map::new();
         params.insert("s".to_string(), json!(keyword));

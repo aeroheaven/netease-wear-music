@@ -3,9 +3,16 @@
 > 每个 Release 的正文只写**本次**改动（见 [RELEASE_NOTES.md](RELEASE_NOTES.md)），
 > 完整历史集中在这里。README 不记录更新内容。
 
-最新版本：**v1.5.3**
+最新版本：**v1.5.4**
 
 ---
+
+## v1.5.4 热榜 / 页签状态 / 修 Card 外文字不可见
+
+- 修「首页歌单名不显示」：Miuix `LocalContentColor` 默认黑、`MiuixTheme` 不提供，
+  导致 `Card` 外的 `Text` 是黑压黑；主题根部现在提供白色默认值
+- 修「从榜单子页返回后回到推荐」：首页页签状态提升到 `NcmApp`
+- 新增搜索热榜：`/weapi/hotsearchlist/get`，空态展示，前三名高亮，点击直接搜索
 
 ## v1.5.3 单一暗色主题 / 修文字看不见
 

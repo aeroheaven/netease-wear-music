@@ -121,6 +121,13 @@ fun NcmApp(
     var hotSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var homePlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
 
+    // 首页页签（推荐/我的歌单/榜单），提到这里以免进子页返回后重置
+    var homeTab by remember { mutableStateOf(0) }
+
+    // 搜索热榜
+    var hotKeywords by remember { mutableStateOf<List<String>>(emptyList()) }
+    var hotLoading by remember { mutableStateOf(false) }
+
     // 我的收藏（用户自己的歌单）
     var myPlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
     var mineLoading by remember { mutableStateOf(false) }
@@ -199,6 +206,30 @@ fun NcmApp(
     }
 
     /** 加载「我的收藏」。uid 为空时先补一次 profile。 */
+    fun loadHot(force: Boolean = false) {
+        if (hotLoading) return
+        if (hotKeywords.isNotEmpty() && !force) return
+        hotLoading = true
+        scope.launch {
+            runCatching { repo.searchHot() }
+                .onSuccess { hotKeywords = it }
+                .onFailure { hotKeywords = emptyList() }
+            hotLoading = false
+        }
+    }
+
+    fun doSearch() {
+        if (keyword.isBlank()) return
+        searchLoading = true
+        searchError = null
+        scope.launch {
+            runCatching { repo.search(keyword) }
+                .onSuccess { searchResults = it }
+                .onFailure { searchError = it.message ?: "搜索失败" }
+            searchLoading = false
+        }
+    }
+
     fun loadMine(force: Boolean = false) {
         if (mineLoading) return
         if (myPlaylists.isNotEmpty() && !force) return
@@ -394,31 +425,31 @@ fun NcmApp(
                     nav.push(Screen.Playlists)
                 },
                 onReloadMine = { loadMine(force = true) },
+                tab = homeTab,
+                onTabChange = { homeTab = it },
                 onPlaySong = { song -> playSong(song, hotSongs.ifEmpty { dailySongs }) },
                 onRetry = { loadHome() },
             )
 
-            Screen.Search -> SearchScreen(
-                keyword = keyword,
-                onKeywordChange = { keyword = it },
-                loading = searchLoading,
-                results = searchResults,
-                error = searchError,
-                currentSongId = playerState.current?.id,
-                onSearch = {
-                    if (keyword.isNotBlank()) {
-                        searchLoading = true
-                        searchError = null
-                        scope.launch {
-                            runCatching { repo.search(keyword) }
-                                .onSuccess { searchResults = it }
-                                .onFailure { searchError = it.message ?: "搜索失败" }
-                            searchLoading = false
-                        }
-                    }
-                },
-                onPlay = { song -> playSong(song, searchResults) },
-            )
+            Screen.Search -> {
+                LaunchedEffect(Unit) { loadHot() }
+                SearchScreen(
+                    keyword = keyword,
+                    onKeywordChange = { keyword = it },
+                    loading = searchLoading,
+                    results = searchResults,
+                    error = searchError,
+                    currentSongId = playerState.current?.id,
+                    hot = hotKeywords,
+                    hotLoading = hotLoading,
+                    onHotClick = { word ->
+                        keyword = word
+                        doSearch()
+                    },
+                    onSearch = { doSearch() },
+                    onPlay = { song -> playSong(song, searchResults) },
+                )
+            }
 
             Screen.Mine -> SettingsScreen(
                 nickname = prefs.nickname,

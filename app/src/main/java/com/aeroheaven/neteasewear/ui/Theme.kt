@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.TextStyles
 import top.yukonga.miuix.kmp.theme.darkColorScheme
+import top.yukonga.miuix.kmp.theme.LocalContentColor as MiuixLocalContentColor
 
 /** 主题色 */
 val Accent = Color(0xFF4C9EFF)
@@ -129,6 +130,10 @@ fun NcmTheme(
         LocalEdgeInset provides edgeInset,
         LocalScreenShape provides shape,
         LocalEffectiveScale provides scale,
+        // Miuix 的 LocalContentColor 默认是 Color.Black，而 MiuixTheme 自己不提供它，
+        // 只有 Card / Surface 内部才会覆盖。结果就是「Card 外面的 Text」全是黑字压黑底，
+        // 看起来像文字消失（首页歌单名、列表标题都踩过）。这里给全局一个白字默认值。
+        MiuixLocalContentColor provides Color.White,
     ) {
         MiuixTheme(colors = colors, textStyles = styles, smoothRounding = false) {
             content()
