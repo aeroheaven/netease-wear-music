@@ -1,5 +1,6 @@
 package com.aeroheaven.neteasewear.ui.components
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.background

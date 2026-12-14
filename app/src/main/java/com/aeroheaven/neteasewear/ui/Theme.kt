@@ -35,6 +35,9 @@ val SurfaceLow = Color(0xFF131316)
  */
 const val DESIGN_WIDTH_DP = 227f
 
+/** Configuration.SCREENLAYOUT_ROUND 未包含在公开 SDK 中，这里补上常量值 */
+private const val SCREEN_SHAPE_ROUND = 2
+
 /** 边缘留白（dp），给四角 R 角让位 */
 val LocalEdgeInset = staticCompositionLocalOf { 10.dp }
 
@@ -61,8 +64,8 @@ fun NcmTheme(
     content: @Composable () -> Unit,
 ) {
     val config = LocalConfiguration.current
-    val round = (config.screenLayout and Configuration.SCREENLAYOUT_ROUND_MASK) ==
-        Configuration.SCREENLAYOUT_ROUND
+    // Configuration.SCREENLAYOUT_ROUND 是 @hide 的公开 SDK 里没有，直接写死常量 2
+    val round = (config.screenLayout and Configuration.SCREENLAYOUT_ROUND_MASK) == SCREEN_SHAPE_ROUND
     val shape = if (round) ScreenShape.Round else ScreenShape.Square
 
     // 缩放 Density：dp 与 sp 同步变化，布局不会错位
