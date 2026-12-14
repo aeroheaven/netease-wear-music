@@ -25,6 +25,7 @@ import com.aeroheaven.neteasewear.data.Album
 import com.aeroheaven.neteasewear.data.Artist
 import com.aeroheaven.neteasewear.ui.screens.SearchType
 import com.aeroheaven.neteasewear.data.Comment
+import com.aeroheaven.neteasewear.data.NcmBridge
 import com.aeroheaven.neteasewear.data.NcmRepository
 import com.aeroheaven.neteasewear.data.Playlist
 import com.aeroheaven.neteasewear.data.Prefs
@@ -156,6 +157,7 @@ fun NcmApp(
     var lyric by remember { mutableStateOf<String?>(null) }
     var lyricTrans by remember { mutableStateOf<String?>(null) }
     var lyricLoading by remember { mutableStateOf(false) }
+    var lyricHasTranslation by remember { mutableStateOf(false) }
 
     // 睡眠定时：0 表示关闭
     var sleepUntil by remember { mutableStateOf(0L) }
@@ -337,6 +339,11 @@ fun NcmApp(
             return@LaunchedEffect
         }
         booting = true
+        if (!NcmBridge.isAvailable) {
+            booting = false
+            toast("Rust 核心没加载成功，这个 APK 可能缺本机 so")
+            return@LaunchedEffect
+        }
         PlayerHolder.setPlayMode(
             runCatching { PlayMode.valueOf(prefs.playMode) }.getOrDefault(PlayMode.Sequence),
         )
@@ -454,8 +461,13 @@ fun NcmApp(
     LaunchedEffect(playerState.current?.id) {
         val songId = playerState.current?.id ?: return@LaunchedEffect
         delay(30_000)
-        if (playerState.current?.id == songId && PlayerHolder.state.value.playing) {
-            runCatching { repo.scrobble(songId, currentPlaylistId.toString()) }
+        val latest = PlayerHolder.state.value
+        if (latest.current?.id == songId && latest.playing) {
+            repo.scrobble(
+                id = songId,
+                sourceId = currentPlaylistId.toString(),
+                playedSeconds = latest.positionMs / 1000,
+            )
         }
     }
 
@@ -463,6 +475,7 @@ fun NcmApp(
     fun loadNowPlaying(songId: Long) {
         lyric = null
         lyricTrans = null
+        lyricHasTranslation = false
         lyricLoading = true
         comments = emptyList()
         commentsError = null
@@ -474,6 +487,7 @@ fun NcmApp(
                 .onSuccess { result ->
                     lyric = result.lrc
                     lyricTrans = result.translation.takeIf { text -> text.isNotBlank() }
+                    lyricHasTranslation = result.hasTranslation
                 }
                 .onFailure {
                     lyric = null
@@ -779,6 +793,7 @@ fun NcmApp(
                     state = playerState,
                     lyric = lyric,
                     lyricTrans = lyricTrans,
+                    lyricHasTranslation = lyricHasTranslation,
                     lyricLoading = lyricLoading,
                     comments = comments,
                     commentsLoading = commentsLoading,

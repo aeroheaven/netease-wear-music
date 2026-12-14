@@ -16,6 +16,9 @@
 - 邮箱登录入口（`login_email` 早已实现，登录页现在可切过去）
 - 搜索兜底 `/weapi/search/get`、登录态兜底 `isLoggedIn`
 - 封面加载失败/加载中显示音符占位
+- 歌词译文 1.2s 就近对齐；无译文时给出说明
+- `scrobble` 改传实际播放秒数，补 `mainsite` / `content`
+- Rust 核心未加载时启动提示
 - 删除被三段式播放页取代的 PlayerScreen / CommentsScreen / LyricsScreen
 
 ## v1.7.0 云盘 / 分类搜索 / 歌手专辑页 / 最近播放

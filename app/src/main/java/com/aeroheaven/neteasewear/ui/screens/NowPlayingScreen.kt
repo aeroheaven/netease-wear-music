@@ -105,6 +105,8 @@ fun NowPlayingScreen(
     onLikeSong: () -> Unit,
     onCyclePlayMode: () -> Unit,
     onReloadComments: () -> Unit,
+    /** 接口是否返回了译文 */
+    lyricHasTranslation: Boolean,
     /** 长按封面 / 面板：打开歌曲操作面板 */
     onOpenActions: () -> Unit,
     /** 心动模式 */
@@ -137,6 +139,7 @@ fun NowPlayingScreen(
                 1 -> LyricsPage(
                     lyric = lyric,
                     lyricTrans = lyricTrans,
+                    hasTranslation = lyricHasTranslation,
                     loading = lyricLoading,
                     state = state,
                     edge = edge,
@@ -213,7 +216,9 @@ private fun PlayerPage(
 
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableStateOf(0f) }
-    val duration = state.durationMs.coerceAtLeast(1L)
+    // ExoPlayer 刚 prepare 完时 durationMs 可能还是 0，用控制器的实测时长兜底
+    val duration = (PlayerHolder.durationOfCurrent().takeIf { it > 0L } ?: state.durationMs)
+        .coerceAtLeast(1L)
     val progress = if (dragging) dragValue else (state.positionMs.toFloat() / duration)
     val position = if (dragging) (dragValue * duration).toLong() else state.positionMs
 
@@ -371,6 +376,8 @@ private fun PlayerPage(
 private fun LyricsPage(
     lyric: String?,
     lyricTrans: String?,
+    /** 接口是否返回了译文（没译文时给一句说明，而不是让人以为加载失败） */
+    hasTranslation: Boolean,
     loading: Boolean,
     state: PlayerHolder.State,
     edge: Dp,
@@ -384,6 +391,13 @@ private fun LyricsPage(
     // 翻译按时间戳对齐原文
     val translations = remember(lyricTrans) {
         parseLrc(lyricTrans.orEmpty()).associate { it.timeMs to it.text }
+    }
+    // 网易云的 tlyric 时间戳常和 lrc 差几十毫秒，精确匹配会整页没有译文，这里放宽到 1.2s
+    fun translationFor(timeMs: Long): String? {
+        translations[timeMs]?.let { return it }
+        if (translations.isEmpty()) return null
+        val nearest = translations.keys.minByOrNull { kotlin.math.abs(it - timeMs) } ?: return null
+        return if (kotlin.math.abs(nearest - timeMs) <= 1_200L) translations[nearest] else null
     }
     if (lines.isEmpty()) {
         EmptyBox(text = "暂无歌词")
@@ -424,7 +438,7 @@ private fun LyricsPage(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
-                translations[line.timeMs]?.let { trans ->
+                translationFor(line.timeMs)?.let { trans ->
                     Text(
                         text = trans,
                         fontSize = if (active) 10.sp else 9.sp,
@@ -434,6 +448,18 @@ private fun LyricsPage(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+
+        if (!hasTranslation) {
+            item {
+                Text(
+                    text = "这首歌没有官方译文",
+                    fontSize = 9.sp,
+                    color = Muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                )
             }
         }
     }

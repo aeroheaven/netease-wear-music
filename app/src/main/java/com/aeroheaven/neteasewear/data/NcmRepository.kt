@@ -424,12 +424,17 @@ class NcmRepository(private val prefs: Prefs) {
         return result
     }
 
-    suspend fun scrobble(id: Long, sourceId: String = "") {
+    /**
+     * 听歌上报（`/weapi/feedback/weblog`）。
+     *
+     * @param playedSeconds 实际播放秒数，网易云按这个统计听歌排行
+     */
+    suspend fun scrobble(id: Long, sourceId: String = "", playedSeconds: Long = 0L) {
         runCatching {
             call("scrobble") {
                 put("id", id.toString())
                 put("sourceId", sourceId)
-                put("time", System.currentTimeMillis() / 1000)
+                put("time", playedSeconds.coerceAtLeast(0L))
             }
         }
     }

@@ -703,6 +703,8 @@ impl NcmClient {
                 "type": "song",
                 "wifi": 0,
                 "source": "list",
+                "mainsite": 1,
+                "content": "",
                 "mainId": id,
             }
         }]);
