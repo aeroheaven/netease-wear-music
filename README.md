@@ -57,13 +57,17 @@
 ```
 ┌────────────────────────── app（Kotlin / Compose） ──────────────────────────┐
 │  MainActivity → NcmApp（自建返回栈）                                          │
-│    ├─ ui/screens/*        LoginScreen / HomeScreen / PlaylistListScreen      │
-│    │                     SongListScreen / NowPlayingScreen / SongActionSheet  │
-│    ├─ ui/components/*     WatchScreen / SongRow / NavRow / RemoteImage       │
+│    ├─ ui/Nav.kt           Screen 枚举 + 自建返回栈 push/pop/reset             │
+│    ├─ ui/*Controller.kt   Recommend / Comment / Search 三个状态机             │
+│    ├─ ui/screens/*        Login / Home / PlaylistList / SongList / Settings   │
+│    │                     NowPlaying 骨架 + PlayerPage / LyricsPage /          │
+│    │                     CommentsPage / SongActionSheet / Terms               │
 │    ├─ ui/Theme.kt         手表专用 TextStyles（整体缩小）                      │
 │    ├─ data/NcmRepository  协程 + JSON 解析                                  │
 │    ├─ data/NcmBridge      JNI 单入口 nativeCall(method, argsJson)            │
-│    └─ player/            PlaybackService(MediaSessionService) + PlayerHolder  │
+│    ├─ player/            PlaybackService(MediaSessionService) + PlayerHolder │
+│    │                     + PlayerNetwork（播放直链 UA/Cookie，登录后即时刷新）  │
+│    └─ ui/components/*    WatchScreen / SongRow / NavRow / RemoteImage         │
 └───────────────────────────────────┬─────────────────────────────────────────┘
                                     │ JNI（JSON 进 / JSON 出）
 ┌───────────────────────────────────▼─────────────────────────────────────────┐
