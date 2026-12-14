@@ -19,8 +19,8 @@ android {
         // Android 8.0 / Wear OS 2 起
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.4.0"
+        versionCode = 7
+        versionName = "1.4.1"
 
         ndk {
             // 覆盖目前主流手表 SoC

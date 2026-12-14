@@ -2,6 +2,10 @@
 
 UI 用 Miuix，协议与加密在 Rust 层（`libncm_core.so`），全部由 GitHub Actions 自动构建发布。
 
+## v1.4.1 修复
+
+- **首页推荐歌单没有图片**：`/weapi/v1/discovery/recommend/resource` 返回的封面字段是 `picUrl`，而用户歌单/歌单详情返回的是 `coverImgUrl`。之前只读 `coverImgUrl`，导致首页「推荐歌单」卡片全部无图。现已兼容 `coverImgUrl → picUrl → coverUrl`，并在 `trackCount` 缺失时回退 `playCount`。
+
 ## v1.4.0 修复
 
 - **音乐无法播放**：根因是 targetSdk 36 默认禁止明文流量，而网易云音频直链是 `http://m10.music.126.net/...`。已放行 cleartext 并新增 `network_security_config.xml`；播放器改用 `DefaultHttpDataSource` 补齐 UA / Referer / Cookie（缺这些会被 CDN 判 403）。
@@ -29,3 +33,4 @@ SHA256 51:F8:B4:0C:11:A8:3D:B8:D7:25:A2:AA:70:87:AA:69:CE:99:48:33:79:68:F3:F2:9
 | v1.2.0 | 固定签名密钥，支持覆盖升级 |
 | v1.3.0 | 真机适配：等比自适应放大、修复渲染发虚、R 角边缘留白可调 |
 | v1.4.0 | 修复封面 / 播放 / 收藏，网络请求改用内置根证书 |
+| v1.4.1 | 修复首页推荐歌单封面字段（picUrl / coverImgUrl 兼容） |
