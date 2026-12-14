@@ -186,7 +186,8 @@ fun NcmApp(
             if (System.currentTimeMillis() >= sleepUntil) {
                 if (PlayerHolder.state.value.playing) PlayerHolder.toggle()
                 sleepUntil = 0L
-                toast("睡眠定时结束，已暂停")
+                // 这里还不能调用 toast()（局部函数在下方才声明），直接写状态
+                message = "睡眠定时结束，已暂停"
                 break
             }
         }
