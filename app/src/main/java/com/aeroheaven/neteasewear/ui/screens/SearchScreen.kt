@@ -160,7 +160,7 @@ fun SearchScreen(
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
                 when (tab) {
-                    0 -> itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                    0 -> itemsIndexed(songs, key = { index, song -> "${song.id}-$index" }) { index, song ->
                         SongRow(
                             index = index,
                             song = song,

@@ -296,7 +296,9 @@ class NcmRepository(private val prefs: Prefs) {
         requireOk(data)
         val result = ArrayList<Comment>()
         data.optJSONArray("hotComments")?.toComments(hot = true, into = result)
-        data.optJSONArray("comments")?.toComments(hot = false, into = result)
+        // 同一条热评也会出现在「最新评论」里，不去重会让 LazyColumn 撞到重复 key 直接崩
+        val known = result.mapTo(HashSet()) { it.id }
+        data.optJSONArray("comments")?.toComments(hot = false, into = result, skipIds = known)
         return result
     }
 
@@ -556,9 +558,14 @@ private fun JSONArray.toAlbums(): List<Album> = buildList {
     }
 }
 
-private fun JSONArray.toComments(hot: Boolean, into: MutableList<Comment>) {
+private fun JSONArray.toComments(
+    hot: Boolean,
+    into: MutableList<Comment>,
+    skipIds: Set<Long> = emptySet(),
+) {
     for (i in 0 until length()) {
         val item = optJSONObject(i) ?: continue
+        if (item.optLong("commentId") in skipIds) continue
         val user = item.optJSONObject("user")
         val beReplied = item.optJSONArray("beReplied")?.optJSONObject(0)
             ?.optJSONObject("user")?.optString("nickname")

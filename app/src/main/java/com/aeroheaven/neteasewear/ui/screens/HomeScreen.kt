@@ -147,7 +147,7 @@ fun HomeScreen(
 
                 item { SectionHeader(title = "近期云村热播") }
 
-                itemsIndexed(hotSongs.take(8), key = { _, song -> song.id }) { index, song ->
+                itemsIndexed(hotSongs.take(8), key = { index, song -> "${song.id}-$index" }) { index, song ->
                     SongRow(
                         index = index,
                         song = song,

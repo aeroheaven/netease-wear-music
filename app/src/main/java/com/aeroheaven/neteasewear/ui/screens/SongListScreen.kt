@@ -16,11 +16,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aeroheaven.neteasewear.data.Song
+import com.aeroheaven.neteasewear.ui.Accent
 import com.aeroheaven.neteasewear.ui.components.EmptyBox
 import com.aeroheaven.neteasewear.ui.components.LoadingBox
 import com.aeroheaven.neteasewear.ui.components.SongRow
+import com.aeroheaven.neteasewear.ui.components.Muted
 import com.aeroheaven.neteasewear.ui.components.WatchScreen
+import top.yukonga.miuix.kmp.basic.Text
 
 @Composable
 fun SongListScreen(
@@ -69,7 +73,7 @@ fun SongListScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     contentPadding = PaddingValues(top = 2.dp, bottom = 8.dp),
                 ) {
-                    itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                    itemsIndexed(songs, key = { index, song -> "${song.id}-$index" }) { index, song ->
                         SongRow(
                             index = index,
                             song = song,

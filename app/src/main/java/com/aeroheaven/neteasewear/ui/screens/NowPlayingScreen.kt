@@ -532,7 +532,7 @@ private fun CommentsPage(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(vertical = 4.dp),
                     ) {
-                        items(floor, key = { "floor-${it.id}-${it.hot}" }) { item ->
+                        itemsIndexed(floor, key = { index, c -> "f-$index-${c.id}" }) { _, item ->
                             CommentRow(item, small = true) { }
                         }
                     }
@@ -562,7 +562,7 @@ private fun CommentsPage(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(horizontal = edge, vertical = 34.dp),
             ) {
-                items(comments, key = { "${it.id}-${it.hot}" }) { comment ->
+                itemsIndexed(comments, key = { index, c -> "c-$index-${c.id}" }) { _, comment ->
                     CommentRow(comment) { selected = comment }
                 }
                 if (actions.canLoadMore) {
