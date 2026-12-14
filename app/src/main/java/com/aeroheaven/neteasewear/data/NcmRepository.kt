@@ -296,19 +296,25 @@ class NcmRepository(private val prefs: Prefs) {
     suspend fun likedIds(uid: String = prefs.uid): Set<Long> {
         val data = call("likedSongs") { put("uid", uid) }
         requireOk(data)
-        val fromIds = data.optJSONArray("ids")?.let { array ->
-            (0 until array.length()).mapNotNull { i ->
-                when (val value = array.opt(i)) {
-                    is Number -> value.toLong()
-                    else -> value?.toString()?.toLongOrNull()
-                }
+        // 三种历史形态都认：ids:[123]、likes:[{id:123}]、songs:[{id:123}]
+        val out = HashSet<Long>()
+        data.optJSONArray("ids")?.let { array ->
+            for (i in 0 until array.length()) {
+                val value = array.opt(i)
+                val id = (value as? Number)?.toLong() ?: value?.toString()?.toLongOrNull() ?: 0L
+                if (id > 0L) out += id
             }
-        }.orEmpty()
-        if (fromIds.isNotEmpty()) return fromIds.toSet()
-        val songs = data.optJSONArray("songs") ?: return emptySet()
-        return (0 until songs.length())
-            .mapNotNull { songs.optJSONObject(it)?.optLong("id")?.takeIf { id -> id > 0L } }
-            .toSet()
+        }
+        for (key in arrayOf("likes", "songs")) {
+            val array = data.optJSONArray(key) ?: continue
+            for (i in 0 until array.length()) {
+                // likes 里是 {id: songId}，songs 里是完整歌曲对象
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.optLong("id")
+                if (id > 0L) out += id
+            }
+        }
+        return out
     }
 
     suspend fun comments(songId: Long, offset: Int = 0, limit: Int = 30): List<Comment> {

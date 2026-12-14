@@ -155,6 +155,31 @@ fun NcmApp(
         message = text
     }
 
+    /** 打开最近播放（本机记录，最多 50 首） */
+    fun openRecent() {
+        val list = prefs.recentList().mapNotNull { item ->
+            val id = item.optLong("id")
+            if (id == 0L) {
+                null
+            } else {
+                Song(
+                    id = id,
+                    name = item.optString("name", "未知歌曲"),
+                    artist = item.optString("artist").ifEmpty { "未知歌手" },
+                    album = item.optString("album"),
+                    cover = item.optString("cover"),
+                    durationMs = item.optLong("durationMs"),
+                )
+            }
+        }
+        songsTitle = "最近播放"
+        currentPlaylistId = 0L
+        songs = list
+        songsLoading = false
+        songsError = if (list.isEmpty()) "还没有播放记录" else null
+        nav.push(Screen.Songs)
+    }
+
     fun loadSongs(
         title: String,
         /** 列表来源歌单；心动模式要按这个歌单推荐，0 表示非歌单 */

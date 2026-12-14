@@ -64,7 +64,8 @@ fun SongActionSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 // 底部按边缘留白抬高，方屏表的 R 角不会切掉「关闭」这一行
-                .padding(horizontal = edge, bottom = edge),
+                .padding(horizontal = edge)
+                .padding(bottom = edge),
             cornerRadius = 14.dp,
             insideMargin = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
             // 吞掉面板内的点击，不让它穿透到背景的「关闭」
