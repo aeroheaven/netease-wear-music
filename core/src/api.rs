@@ -390,7 +390,18 @@ impl NcmClient {
     }
 
     pub fn account(&mut self) -> Result<Value> {
-        self.weapi("/weapi/w/nuser/account/get", Map::new())
+        let result = self.weapi("/weapi/w/nuser/account/get", Map::new());
+        // 顺手把 uid 记进会话，供 user_playlists 兜底使用
+        if let Ok(v) = &result {
+            if let Some(uid) = v
+                .get("profile")
+                .and_then(|p| p.get("userId"))
+                .and_then(Value::as_u64)
+            {
+                self.cookie.set_user_id(&uid.to_string());
+            }
+        }
+        result
     }
 
     /// 歌曲评论

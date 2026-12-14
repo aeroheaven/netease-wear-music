@@ -3,7 +3,15 @@
 use std::collections::BTreeMap;
 
 /// 需要在会话间保留的字段
-const PERSISTED: [&str; 5] = ["MUSIC_U", "MUSIC_A", "__csrf", "NMTID", "__remember_me"];
+const PERSISTED: [&str; 6] = [
+    "MUSIC_U",
+    "MUSIC_A",
+    "__csrf",
+    "NMTID",
+    "__remember_me",
+    // 登录后服务端会下发数字 uid，很多接口（如 /weapi/user/playlist）必须用它
+    "userId",
+];
 
 #[derive(Debug, Default, Clone)]
 pub struct CookieStore {
@@ -80,10 +88,25 @@ impl CookieStore {
         }
     }
 
+    /// 从 `/weapi/w/nuser/account/get` 的 `profile.userId` 之类结果里回填 uid。
+    /// 有些登录方式（扫码、短信）不会在 Set-Cookie 里带 `userId`，
+    /// 只用 cookie 兜底会拿不到 uid，进而「看不到收藏」。
+    pub fn set_user_id(&mut self, uid: &str) {
+        let uid = uid.trim();
+        if !uid.is_empty() && uid != "0" && uid != "null" {
+            self.set("userId", uid);
+        }
+    }
+
+    /// 取登录用户的数字 uid。
+    ///
+    /// 注意不能返回 `MUSIC_U`：那是登录 token，不是 uid，
+    /// 拿它去请求 `/weapi/user/playlist` 只会得到空列表。
     pub fn user_id(&self) -> Option<String> {
-        // MUSIC_U 形如 "0011A2B3C4D5E6F7...|0" 或纯 token，取出可用的 uid 需要额外请求，
-        // 这里只做是否登录的判断。
-        self.map.get("MUSIC_U").cloned()
+        self.map
+            .get("userId")
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty() && v != "0")
     }
 }
 

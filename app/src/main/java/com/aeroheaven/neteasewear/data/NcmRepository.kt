@@ -139,7 +139,9 @@ class NcmRepository(private val prefs: Prefs) {
             nickname = profile.optString("nickname"),
             avatar = profile.optString("avatarUrl"),
         )
-        prefs.uid = result.uid
+        if (result.uid.isNotBlank() && result.uid != "0") {
+            prefs.uid = result.uid
+        }
         prefs.nickname = result.nickname
         prefs.avatar = result.avatar
         return result
