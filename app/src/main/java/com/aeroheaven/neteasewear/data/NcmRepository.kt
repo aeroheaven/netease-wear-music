@@ -311,7 +311,8 @@ class NcmRepository(private val prefs: Prefs) {
         return result
     }
 
-    suspend fun scrobble(id: Long, sourceId: String = "") {        runCatching {
+    suspend fun scrobble(id: Long, sourceId: String = "") {
+        runCatching {
             call("scrobble") {
                 put("id", id.toString())
                 put("sourceId", sourceId)
@@ -384,6 +385,7 @@ private fun JSONArray.toComments(hot: Boolean, into: MutableList<Comment>) {
                 avatar = user?.optString("avatarUrl").orEmpty(),
                 content = item.optString("content"),
                 likedCount = item.optInt("likedCount"),
+                liked = item.optBoolean("liked", false),
                 time = item.optLong("time"),
                 hot = hot,
                 replyTo = beReplied?.takeIf { it.isNotBlank() },

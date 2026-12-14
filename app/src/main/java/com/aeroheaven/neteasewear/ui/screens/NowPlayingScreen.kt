@@ -522,8 +522,15 @@ private fun CommentsPage(
                         modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        ActionText(if (target.likedCount > 0) "赞 ${target.likedCount}" else "赞") {
-                            actions.onLike(target, true)
+                        ActionText(
+                            when {
+                                target.liked -> "取消赞"
+                                target.likedCount > 0 -> "赞 ${target.likedCount}"
+                                else -> "赞"
+                            },
+                        ) {
+                            // 已赞则取消，未赞则点赞——同一个按钮来回切
+                            actions.onLike(target, !target.liked)
                             selected = null
                         }
                         ActionText("回复") { replying = true }
@@ -589,9 +596,9 @@ private fun CommentRow(comment: Comment, small: Boolean = false, onClick: (Comme
                 }
                 if (comment.likedCount > 0) {
                     Text(
-                        text = "· ${comment.likedCount}",
+                        text = if (comment.liked) "· 已赞 ${comment.likedCount}" else "· ${comment.likedCount}",
                         fontSize = 10.sp,
-                        color = Muted,
+                        color = if (comment.liked) Accent else Muted,
                         modifier = Modifier.padding(start = 4.dp),
                     )
                 }

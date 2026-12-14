@@ -38,6 +38,8 @@ data class Comment(
     val time: Long,
     val hot: Boolean = false,
     val replyTo: String? = null,
+    /** 当前账号是否已点赞，用于「点一次赞、再点取消」 */
+    val liked: Boolean = false,
 )
 
 class NcmException(message: String) : Exception(message)

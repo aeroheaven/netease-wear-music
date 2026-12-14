@@ -292,12 +292,15 @@ fun NcmApp(
                         .onSuccess {
                             comments = comments.map { c ->
                                 if (c.id == target.id) {
-                                    c.copy(likedCount = (c.likedCount + if (like) 1 else -1).coerceAtLeast(0))
+                                    c.copy(
+                                        liked = like,
+                                        likedCount = (c.likedCount + if (like) 1 else -1).coerceAtLeast(0),
+                                    )
                                 } else {
                                     c
                                 }
                             }
-                            toast(if (like) "已点赞" else "已取消")
+                            toast(if (like) "已点赞" else "已取消赞")
                         }
                         .onFailure { toast(it.message ?: "操作失败") }
                 }
