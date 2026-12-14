@@ -428,7 +428,7 @@ fun NcmApp(
                     cornerRadius = 12.dp,
                     insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Text(text = text, fontSize = 9.sp, color = Color(0xFFF2F2F4))
+                    Text(text = text, fontSize = 11.sp, color = Color(0xFFF2F2F4))
                 }
             }
         }

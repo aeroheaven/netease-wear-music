@@ -142,7 +142,7 @@ fun LoginScreen(repo: NcmRepository, onLoggedIn: () -> Unit) {
                 Mode.Qr -> {
                     Text(
                         text = "扫码登录",
-                        fontSize = 13.sp,
+                        fontSize = 15.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                     )
@@ -151,7 +151,7 @@ fun LoginScreen(repo: NcmRepository, onLoggedIn: () -> Unit) {
                     }
                     Text(
                         text = qrStatus,
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         color = if (qrDead) Color(0xFFFF6B6B) else Muted,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
@@ -191,14 +191,14 @@ fun LoginScreen(repo: NcmRepository, onLoggedIn: () -> Unit) {
                         enabled = phone.length >= 6,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(text = "获取验证码", fontSize = 11.sp)
+                        Text(text = "获取验证码", fontSize = 13.sp)
                     }
                     Button(
                         onClick = { submit { repo.loginWithCaptcha(phone, captcha) } },
                         enabled = phone.length >= 6 && captcha.isNotBlank() && !loading,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(text = if (loading) "登录中…" else "登录", fontSize = 11.sp)
+                        Text(text = if (loading) "登录中…" else "登录", fontSize = 13.sp)
                     }
                     TextField(
                         value = password,
@@ -227,7 +227,7 @@ fun LoginScreen(repo: NcmRepository, onLoggedIn: () -> Unit) {
                     )
                     Text(
                         text = "手机端抓包复制 Cookie，粘贴到这里",
-                        fontSize = 8.sp,
+                        fontSize = 10.sp,
                         color = Muted,
                     )
                     Button(
@@ -235,7 +235,7 @@ fun LoginScreen(repo: NcmRepository, onLoggedIn: () -> Unit) {
                         enabled = cookie.isNotBlank() && !loading,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(text = if (loading) "登录中…" else "登录", fontSize = 11.sp)
+                        Text(text = if (loading) "登录中…" else "登录", fontSize = 13.sp)
                     }
                 }
             }
@@ -243,7 +243,7 @@ fun LoginScreen(repo: NcmRepository, onLoggedIn: () -> Unit) {
             error?.let {
                 Text(
                     text = it,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     color = if (it.contains("已发送")) Accent else Color(0xFFFF6B6B),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),

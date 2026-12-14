@@ -60,13 +60,13 @@ fun PlaylistListScreen(
                             ) {
                                 Text(
                                     text = playlist.name,
-                                    fontSize = 11.sp,
+                                    fontSize = 13.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = "${playlist.trackCount} 首",
-                                    fontSize = 9.sp,
+                                    fontSize = 11.sp,
                                     color = Muted,
                                     maxLines = 1,
                                 )

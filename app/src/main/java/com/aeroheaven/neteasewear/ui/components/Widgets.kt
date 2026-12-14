@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,14 +53,22 @@ import java.net.URL
 /** 手表上一行文字 / 说明的次要色 */
 val Muted = Color(0xFF8A8A8E)
 
-private val imageCache = object : LruCache<String, ImageBitmap>(32) {}
+private val imageCache = object : LruCache<String, ImageBitmap>(16) {}
 
-private suspend fun loadImage(rawUrl: String): ImageBitmap? = withContext(Dispatchers.IO) {
-    val url = if (rawUrl.contains("?")) rawUrl else "$rawUrl?param=200y200"
+/**
+ * 手表是 320~450dpi，78dp 的封面要 350px 以上才不糊。
+ * 网易云的 `param` 参数可以直接让服务端给合适尺寸，比本地放大清楚得多。
+ */
+private suspend fun loadImage(rawUrl: String, requestPx: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+    val url = if (rawUrl.contains("?")) rawUrl else "$rawUrl?param=${requestPx}y$requestPx"
     imageCache.get(url)?.let { return@withContext it }
     runCatching {
         URL(url).openStream().use { stream ->
-            BitmapFactory.decodeStream(stream)?.asImageBitmap()
+            val options = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inScaled = false
+            }
+            BitmapFactory.decodeStream(stream, null, options)?.asImageBitmap()
         }
     }.getOrNull()?.also { imageCache.put(url, it) }
 }
@@ -71,10 +80,12 @@ fun RemoteImage(
     modifier: Modifier = Modifier,
     corner: Dp = 8.dp,
     circle: Boolean = false,
+    /** 请求的边长（px）；按展示尺寸 × 密度给，别小于实际像素 */
+    requestPx: Int = 480,
 ) {
-    var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(url) {
-        if (!url.isNullOrBlank()) bitmap = loadImage(url)
+    var bitmap by remember(url, requestPx) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(url, requestPx) {
+        if (!url.isNullOrBlank()) bitmap = loadImage(url, requestPx)
     }
     val shape = if (circle) CircleShape else RoundedCornerShape(corner)
     Box(
@@ -87,6 +98,7 @@ fun RemoteImage(
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.High,
             )
         }
     }
@@ -112,7 +124,7 @@ fun WatchScreen(
     ) {
         if (title != null || onBack != null) {
             Row(
-                modifier = Modifier.fillMaxWidth().height(34.dp),
+                modifier = Modifier.fillMaxWidth().height(38.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onBack != null) {
@@ -125,7 +137,7 @@ fun WatchScreen(
                 }
                 Text(
                     text = title.orEmpty(),
-                    fontSize = 12.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -159,11 +171,11 @@ fun NavRow(
                 leading()
             }
             Column(modifier = Modifier.weight(1f).padding(start = if (leading != null) 8.dp else 0.dp)) {
-                Text(text = title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text = title, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         color = Muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -188,20 +200,20 @@ fun SongRow(index: Int, song: Song, playing: Boolean, onClick: () -> Unit) {
                 if (playing) {
                     InfiniteProgressIndicator(size = 12.dp, color = Accent)
                 } else {
-                    Text(text = "${index + 1}", fontSize = 9.sp, color = Muted)
+                    Text(text = "${index + 1}", fontSize = 11.sp, color = Muted)
                 }
             }
             Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
                 Text(
                     text = song.name,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = if (playing) Accent else Color.Unspecified,
                 )
                 Text(
                     text = song.artist,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     color = Muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -221,7 +233,7 @@ fun LoadingBox(text: String = "加载中…", modifier: Modifier = Modifier) {
         InfiniteProgressIndicator(size = 20.dp, color = Accent)
         Text(
             text = text,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             color = Muted,
             modifier = Modifier.padding(top = 8.dp),
         )
@@ -231,7 +243,7 @@ fun LoadingBox(text: String = "加载中…", modifier: Modifier = Modifier) {
 @Composable
 fun EmptyBox(text: String, modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text = text, fontSize = 10.sp, color = Muted)
+        Text(text = text, fontSize = 12.sp, color = Muted)
     }
 }
 

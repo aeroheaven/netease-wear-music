@@ -86,10 +86,10 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(text = error, fontSize = 9.sp, color = Muted)
+                Text(text = error, fontSize = 11.sp, color = Muted)
                 Text(
                     text = "点击重试",
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     color = Accent,
                     modifier = Modifier.clickable(onClick = onRetry).padding(top = 6.dp),
                 )
@@ -171,11 +171,11 @@ fun HomeScreen(
                         Column(modifier = Modifier.weight(1f).padding(start = 7.dp)) {
                             Text(
                                 text = playlist.name,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(text = "${playlist.trackCount} 首", fontSize = 8.sp, color = Muted)
+                            Text(text = "${playlist.trackCount} 首", fontSize = 10.sp, color = Muted)
                         }
                     }
                 }
@@ -195,10 +195,10 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(text = rank.name, fontSize = 11.sp)
-                            Text(text = rank.subtitle, fontSize = 8.sp, color = Muted)
+                            Text(text = rank.name, fontSize = 13.sp)
+                            Text(text = rank.subtitle, fontSize = 10.sp, color = Muted)
                         }
-                        Text(text = "›", fontSize = 14.sp, color = Muted)
+                        Text(text = "›", fontSize = 16.sp, color = Muted)
                     }
                 }
             }

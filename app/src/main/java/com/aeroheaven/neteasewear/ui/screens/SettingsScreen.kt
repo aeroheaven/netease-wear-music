@@ -83,12 +83,12 @@ fun SettingsScreen(
                     Icon(MiuixIcons.Theme, null, tint = Muted, modifier = Modifier.size(15.dp))
                     Text(
                         text = "界面比例",
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         modifier = Modifier.padding(start = 7.dp).weight(1f),
                     )
                     Text(
                         text = "${(uiScale * 100).toInt()}%",
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         color = Muted,
                         textAlign = TextAlign.End,
                     )
@@ -96,12 +96,12 @@ fun SettingsScreen(
                 Slider(
                     value = uiScale,
                     onValueChange = onUiScaleChange,
-                    valueRange = 0.7f..1.3f,
+                    valueRange = 0.8f..1.8f,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                 )
                 Text(
                     text = "字太小就调大，界面溢出就调小",
-                    fontSize = 8.sp,
+                    fontSize = 10.sp,
                     color = Muted,
                     modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
                 )
@@ -127,7 +127,7 @@ fun SettingsScreen(
             item {
                 Text(
                     text = "仅供个人学习使用，接口来自网易云音乐官方，音乐版权归网易云音乐及版权方所有。",
-                    fontSize = 8.sp,
+                    fontSize = 10.sp,
                     color = Muted,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                 )

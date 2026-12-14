@@ -72,7 +72,7 @@ private fun CommentRow(comment: Comment) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = comment.nickname,
-                    fontSize = 8.sp,
+                    fontSize = 10.sp,
                     color = Muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -92,7 +92,7 @@ private fun CommentRow(comment: Comment) {
                 if (comment.likedCount > 0) {
                     Text(
                         text = "· ${comment.likedCount}",
-                        fontSize = 8.sp,
+                        fontSize = 10.sp,
                         color = Muted,
                         modifier = Modifier.padding(start = 4.dp),
                     )
@@ -101,7 +101,7 @@ private fun CommentRow(comment: Comment) {
             if (comment.replyTo != null) {
                 Text(
                     text = "回复 @${comment.replyTo}",
-                    fontSize = 8.sp,
+                    fontSize = 10.sp,
                     color = Accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -109,7 +109,7 @@ private fun CommentRow(comment: Comment) {
             }
             Text(
                 text = comment.content,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 1.dp),

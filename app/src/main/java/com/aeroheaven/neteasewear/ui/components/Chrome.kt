@@ -56,7 +56,7 @@ private val MainTab.icon: ImageVector
 @Composable
 fun BottomBar(current: MainTab, onSelect: (MainTab) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(38.dp),
+        modifier = Modifier.fillMaxWidth().height(42.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -72,11 +72,11 @@ fun BottomBar(current: MainTab, onSelect: (MainTab) -> Unit) {
                     imageVector = tab.icon,
                     contentDescription = tab.label,
                     tint = if (selected) Accent else Muted,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = tab.label,
-                    fontSize = 8.sp,
+                    fontSize = 10.sp,
                     color = if (selected) Accent else Muted,
                 )
             }
@@ -113,28 +113,28 @@ fun MiniPlayer(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RemoteImage(url = song.cover, modifier = Modifier.size(24.dp), circle = true)
+            RemoteImage(url = song.cover, modifier = Modifier.size(28.dp), circle = true, requestPx = 200)
             Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
                 Text(
                     text = song.name,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = song.artist,
-                    fontSize = 8.sp,
+                    fontSize = 10.sp,
                     color = Muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onToggle, minWidth = 28.dp, minHeight = 28.dp) {
+            IconButton(onClick = onToggle, minWidth = 32.dp, minHeight = 32.dp) {
                 Icon(
                     imageVector = if (state.playing) MiuixIcons.Pause else MiuixIcons.Play,
                     contentDescription = "播放/暂停",
                     tint = Accent,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
@@ -184,7 +184,7 @@ fun SectionHeader(title: String, action: String? = null, onAction: (() -> Unit)?
     ) {
         Text(
             text = title,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             modifier = Modifier.weight(1f),
@@ -192,7 +192,7 @@ fun SectionHeader(title: String, action: String? = null, onAction: (() -> Unit)?
         if (action != null) {
             Text(
                 text = "$action ›",
-                fontSize = 9.sp,
+                fontSize = 11.sp,
                 color = Muted,
                 modifier = Modifier.clickable { onAction?.invoke() },
             )
@@ -209,7 +209,7 @@ fun FeatureCard(
     onClick: () -> Unit,
 ) {
     Card(
-        modifier = Modifier.width(112.dp),
+        modifier = Modifier.width(122.dp),
         cornerRadius = 12.dp,
         insideMargin = PaddingValues(0.dp),
         onClick = onClick,
@@ -217,7 +217,7 @@ fun FeatureCard(
         Box {
             RemoteImage(
                 url = cover,
-                modifier = Modifier.fillMaxWidth().height(60.dp),
+                modifier = Modifier.fillMaxWidth().height(70.dp),
                 corner = 0.dp,
             )
             Box(
@@ -237,10 +237,10 @@ fun FeatureCard(
             }
         }
         Column(Modifier.padding(horizontal = 6.dp, vertical = 5.dp)) {
-            Text(text = title, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = title, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 text = subtitle,
-                fontSize = 8.sp,
+                fontSize = 10.sp,
                 color = Muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -253,16 +253,17 @@ fun FeatureCard(
 @Composable
 fun PlaylistCard(playlist: com.aeroheaven.neteasewear.data.Playlist, onClick: () -> Unit) {
     Column(
-        modifier = Modifier.width(78.dp).clickable(onClick = onClick),
+        modifier = Modifier.width(86.dp).clickable(onClick = onClick),
     ) {
         RemoteImage(
             url = playlist.cover,
-            modifier = Modifier.size(78.dp),
+            modifier = Modifier.size(86.dp),
+            requestPx = 320,
             corner = 10.dp,
         )
         Text(
             text = playlist.name,
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 3.dp),

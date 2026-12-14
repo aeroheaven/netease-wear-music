@@ -31,8 +31,8 @@ class Prefs(context: Context) {
 
     /** 界面整体比例（0.7 ~ 1.3），用户手动调，用来适配不同表盘尺寸和视力 */
     var uiScale: Float
-        get() = sp.getFloat(KEY_UI_SCALE, 1.0f).coerceIn(0.7f, 1.3f)
-        set(value) = sp.edit { putFloat(KEY_UI_SCALE, value.coerceIn(0.7f, 1.3f)) }
+        get() = sp.getFloat(KEY_UI_SCALE, 1.0f).coerceIn(0.8f, 1.8f)
+        set(value) = sp.edit { putFloat(KEY_UI_SCALE, value.coerceIn(0.8f, 1.8f)) }
 
     fun clear() = sp.edit { clear() }
 
