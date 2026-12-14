@@ -46,10 +46,12 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
+import com.aeroheaven.neteasewear.data.NcmBridge
 import com.aeroheaven.neteasewear.data.Song
 import com.aeroheaven.neteasewear.ui.Accent
 import com.aeroheaven.neteasewear.ui.LocalEdgeInset
 import com.aeroheaven.neteasewear.ui.SurfaceLow
+import java.net.HttpURLConnection
 import java.net.URL
 
 /** 手表上一行文字 / 说明的次要色 */
@@ -64,15 +66,28 @@ private val imageCache = object : LruCache<String, ImageBitmap>(16) {}
 private suspend fun loadImage(rawUrl: String, requestPx: Int): ImageBitmap? = withContext(Dispatchers.IO) {
     val url = if (rawUrl.contains("?")) rawUrl else "$rawUrl?param=${requestPx}y$requestPx"
     imageCache.get(url)?.let { return@withContext it }
-    runCatching {
-        URL(url).openStream().use { stream ->
-            val options = BitmapFactory.Options().apply {
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-                inScaled = false
-            }
-            BitmapFactory.decodeStream(stream, null, options)?.asImageBitmap()
-        }
-    }.getOrNull()?.also { imageCache.put(url, it) }
+    val options = BitmapFactory.Options().apply {
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+        inScaled = false
+    }
+    // 优先走 Rust：内置根证书、可访问 http 直链、自带 UA/Referer
+    val bitmap = NcmBridge.fetchBytes(url)
+        ?.let { BitmapFactory.decodeByteArray(it, 0, it.size, options) }
+        ?.asImageBitmap()
+        ?: runCatching {
+            // 兜底：系统栈（需要 manifest 放行明文，且设备信任库可用）
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 8000
+            conn.readTimeout = 12000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty(
+                "User-Agent",
+                "NeteaseMusic/9.0.75(3010750) Android14;Model:Wear;AppType:android",
+            )
+            conn.setRequestProperty("Referer", "https://music.163.com/")
+            conn.inputStream.use { BitmapFactory.decodeStream(it, null, options) }?.asImageBitmap()
+        }.getOrNull()
+    bitmap?.also { imageCache.put(url, it) }
 }
 
 /** 极简网络图片（手表上封面只有几十像素，不值得引入完整图片库） */

@@ -58,6 +58,7 @@ sealed interface Screen {
     data object Comments : Screen
     data object Songs : Screen
     data object Playlists : Screen
+    data object MyPlaylists : Screen
 }
 
 /** 网易云官方的三个榜单 id */
@@ -118,6 +119,11 @@ fun NcmApp(
     var dailySongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var hotSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var homePlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
+
+    // 我的收藏（用户自己的歌单）
+    var myPlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
+    var mineLoading by remember { mutableStateOf(false) }
+    var mineError by remember { mutableStateOf<String?>(null) }
 
     // 歌单 / 榜单详情
     var songsTitle by remember { mutableStateOf("") }
@@ -186,11 +192,32 @@ fun NcmApp(
         }
     }
 
+    /** 加载「我的收藏」。uid 为空时先补一次 profile。 */
+    fun loadMine(force: Boolean = false) {
+        if (mineLoading) return
+        if (myPlaylists.isNotEmpty() && !force) return
+        mineLoading = true
+        mineError = null
+        scope.launch {
+            if (prefs.uid.isBlank()) {
+                runCatching { repo.refreshProfile() }
+            }
+            runCatching { repo.userPlaylists() }
+                .onSuccess { myPlaylists = it }
+                .onFailure {
+                    mineError = it.message ?: "歌单加载失败"
+                    if (myPlaylists.isEmpty()) myPlaylists = emptyList()
+                }
+            mineLoading = false
+        }
+    }
+
     LaunchedEffect(Unit) {
         loggedIn = runCatching { repo.init() }.getOrDefault(false)
         if (loggedIn) {
             runCatching { repo.refreshProfile() }
             loadHome()
+            loadMine()
         }
         nav.reset(if (loggedIn) Screen.Home else Screen.Login)
         booting = false
@@ -259,6 +286,9 @@ fun NcmApp(
                 dailySongs = dailySongs,
                 hotSongs = hotSongs,
                 playlists = homePlaylists,
+                myPlaylists = myPlaylists,
+                mineLoading = mineLoading,
+                mineError = mineError,
                 ranks = RANKS,
                 nowPlaying = playerState,
                 onOpenDaily = { loadSongs("每日推荐") { repo.recommendSongs() } },
@@ -270,6 +300,7 @@ fun NcmApp(
                     playlistsTitle = "推荐歌单"
                     nav.push(Screen.Playlists)
                 },
+                onReloadMine = { loadMine(force = true) },
                 onPlaySong = { song -> playSong(song, hotSongs.ifEmpty { dailySongs }) },
                 onRetry = { loadHome() },
             )
@@ -307,6 +338,10 @@ fun NcmApp(
                 effectiveScale = effectiveScale,
                 screenWidthDp = screenWidthDp,
                 screenHeightDp = screenHeightDp,
+                onOpenMyPlaylists = {
+                    loadMine()
+                    nav.push(Screen.MyPlaylists)
+                },
                 onQualityChange = {
                     quality = it
                     prefs.quality = it
@@ -329,6 +364,19 @@ fun NcmApp(
                 playlists = homePlaylists,
                 loading = false,
                 error = null,
+                onBack = { nav.pop() },
+                onOpen = { playlist ->
+                    loadSongs(playlist.name) { repo.playlistDetail(playlist.id).second }
+                },
+            )
+
+            Screen.MyPlaylists -> PlaylistListScreen(
+                title = "我的收藏",
+                playlists = myPlaylists,
+                loading = mineLoading,
+                error = mineError,
+                emptyText = if (prefs.uid.isBlank()) "未取得 uid，下拉「我的」页重试登录同步" else "还没有收藏的歌单",
+                onRetry = { loadMine(force = true) },
                 onBack = { nav.pop() },
                 onOpen = { playlist ->
                     loadSongs(playlist.name) { repo.playlistDetail(playlist.id).second }

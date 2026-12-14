@@ -27,6 +27,7 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Delete
+import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.Theme
 import top.yukonga.miuix.kmp.icon.extended.VolumeUp
@@ -53,6 +54,7 @@ fun SettingsScreen(
     onUiScaleChange: (Float) -> Unit,
     onAutoFitChange: (Boolean) -> Unit,
     onEdgeInsetChange: (Float) -> Unit,
+    onOpenMyPlaylists: () -> Unit,
     onLogout: () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
@@ -77,6 +79,15 @@ fun SettingsScreen(
                         )
                     },
                     onClick = {},
+                )
+            }
+
+            item {
+                NavRow(
+                    title = "我的收藏",
+                    subtitle = "我创建和收藏的歌单",
+                    leading = { Icon(MiuixIcons.Favorites, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    onClick = onOpenMyPlaylists,
                 )
             }
 

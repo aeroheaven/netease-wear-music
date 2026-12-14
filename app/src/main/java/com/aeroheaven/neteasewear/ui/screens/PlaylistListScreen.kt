@@ -1,6 +1,8 @@
 package com.aeroheaven.neteasewear.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aeroheaven.neteasewear.data.Playlist
+import com.aeroheaven.neteasewear.ui.Accent
 import com.aeroheaven.neteasewear.ui.components.EmptyBox
 import com.aeroheaven.neteasewear.ui.components.LoadingBox
 import com.aeroheaven.neteasewear.ui.components.Muted
@@ -29,14 +32,29 @@ fun PlaylistListScreen(
     playlists: List<Playlist>,
     loading: Boolean,
     error: String? = null,
+    emptyText: String = "没有歌单",
+    onRetry: (() -> Unit)? = null,
     onBack: () -> Unit,
     onOpen: (Playlist) -> Unit,
 ) {
     WatchScreen(title = title, onBack = onBack) {
         when {
             loading -> LoadingBox()
-            error != null -> EmptyBox(text = error)
-            playlists.isEmpty() -> EmptyBox(text = "没有歌单")
+            error != null -> Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                EmptyBox(text = error)
+                if (onRetry != null) {
+                    Text(
+                        text = "点击重试",
+                        fontSize = 12.sp,
+                        color = Accent,
+                        modifier = Modifier.clickable { onRetry() }.padding(top = 6.dp),
+                    )
+                }
+            }
+            playlists.isEmpty() -> EmptyBox(text = emptyText)
             else -> LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(5.dp),

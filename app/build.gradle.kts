@@ -19,8 +19,8 @@ android {
         // Android 8.0 / Wear OS 2 起
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.4.0"
 
         ndk {
             // 覆盖目前主流手表 SoC
@@ -110,5 +110,7 @@ dependencies {
 
     // 播放：Media3 + MediaSession（Wear 媒体控制）
     implementation("androidx.media3:media3-exoplayer:1.6.1")
+    // 播放直链需要自定义 UA / Referer / Cookie，显式依赖 datasource 免得靠传递依赖
+    implementation("androidx.media3:media3-datasource:1.6.1")
     implementation("androidx.media3:media3-session:1.6.1")
 }

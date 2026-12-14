@@ -76,6 +76,18 @@ fn dispatch(method: &str, args: &Value) -> String {
                 json!({ "loggedIn": client.is_logged_in() })
             }
             "getCookie" => json!({ "cookie": client.export_cookie() }),
+            "fetchBytes" => {
+                use base64::Engine;
+                let bytes = client.fetch_bytes(&s("url"))?;
+                json!({
+                    "b64": base64::engine::general_purpose::STANDARD.encode(&bytes),
+                    "len": bytes.len(),
+                })
+            }
+            "playerHeaders" => json!({
+                "userAgent": client.player_user_agent(),
+                "headers": client.player_headers(),
+            }),
             "isLoggedIn" => json!({ "loggedIn": client.is_logged_in() }),
             "logout" => client.logout()?,
             "login" => {

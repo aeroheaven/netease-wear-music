@@ -1,6 +1,6 @@
 [package]
 name = "ncm-core"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 publish = false
 description = "网易云音乐 API core for Wear OS (weapi / 穿戴端 eapi)"
@@ -27,7 +27,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = [
     "blocking",
-    "rustls-tls",
+    # 显式写死「内置 Mozilla 根证书」（webpki-roots），不去读系统信任库。
+    # 华强北一类魔改 ROM 的系统 CA 常被删减或过期，用原生栈会因为
+    # 证书链不完整而握手失败；`rustls-tls` 目前虽然等价于 webpki-roots，
+    # 但它是别名、上游可能改语义，所以这里用具体特性名。
+    "rustls-tls-webpki-roots",
     "gzip",
     "charset",
 ] }

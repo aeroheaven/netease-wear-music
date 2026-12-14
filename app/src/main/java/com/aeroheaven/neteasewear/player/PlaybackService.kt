@@ -4,10 +4,12 @@ import android.app.PendingIntent
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.aeroheaven.neteasewear.MainActivity
+import com.aeroheaven.neteasewear.data.NcmBridge
 
 /**
  * 后台播放服务。
@@ -30,7 +32,18 @@ class PlaybackService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .build()
 
+        // 播放直链由网易 CDN 提供，缺少 UA / Referer / Cookie 时会返回 403，
+        // 表现就是「点了没声音」。这些值统一从 Rust 核心取，和 API 用的是同一份 cookie。
+        val (userAgent, extraHeaders) = NcmBridge.playerHeaders()
+        val dataSourceFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(userAgent)
+            .setDefaultRequestProperties(extraHeaders)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
+
         val player = ExoPlayer.Builder(this)
+            .setDataSourceFactory(dataSourceFactory)
             // 第二个参数 handleAudioFocus = true
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)

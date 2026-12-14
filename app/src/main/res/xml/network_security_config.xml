@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  网易云的资源直链是明文 http：
+    封面  http://p1.music.126.net/...
+    音频  http://m10.music.126.net/...
+  targetSdk 28+ 默认禁止明文流量，不放行的话播放器与图片会直接失败。
+  API 请求本身走 https，并且由 Rust 侧的内置根证书（webpki-roots）校验，
+  不依赖设备系统信任库。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <!-- https 仍优先用系统信任库，失败时 Rust 层有内置根证书可用 -->
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">music.163.com</domain>
+        <domain includeSubdomains="true">163.com</domain>
+        <domain includeSubdomains="true">126.net</domain>
+        <domain includeSubdomains="true">nicelabel.cc</domain>
+    </domain-config>
+</network-security-config>

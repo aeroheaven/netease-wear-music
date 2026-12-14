@@ -41,7 +41,7 @@ import top.yukonga.miuix.kmp.basic.Text
 
 data class RankEntry(val id: Long, val name: String, val subtitle: String)
 
-private val TABS = listOf("推荐", "歌单", "榜单")
+private val TABS = listOf("推荐", "我的歌单", "榜单")
 
 /**
  * 首页，按手机版的信息层级重排：
@@ -64,12 +64,16 @@ fun HomeScreen(
     dailySongs: List<Song>,
     hotSongs: List<Song>,
     playlists: List<Playlist>,
+    myPlaylists: List<Playlist>,
+    mineLoading: Boolean,
+    mineError: String?,
     ranks: List<RankEntry>,
     nowPlaying: PlayerHolder.State,
     onOpenDaily: () -> Unit,
     onOpenRank: (RankEntry) -> Unit,
     onOpenPlaylist: (Playlist) -> Unit,
     onMorePlaylists: () -> Unit,
+    onReloadMine: () -> Unit,
     onPlaySong: (Song) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -150,12 +154,32 @@ fun HomeScreen(
                 }
             }
 
-            tab == 1 -> LazyColumn(
+            tab == 1 -> if (myPlaylists.isEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = if (mineLoading) "加载中…" else (mineError ?: "还没有收藏的歌单"),
+                        fontSize = 11.sp,
+                        color = Muted,
+                    )
+                    if (!mineLoading) {
+                        Text(
+                            text = "点击重新加载",
+                            fontSize = 11.sp,
+                            color = Accent,
+                            modifier = Modifier.clickable { onReloadMine() }.padding(top = 6.dp),
+                        )
+                    }
+                }
+            } else LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
-                items(playlists, key = { it.id }) { playlist ->
+                items(myPlaylists, key = { it.id }) { playlist ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

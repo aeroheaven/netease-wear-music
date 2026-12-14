@@ -40,4 +40,37 @@ object NcmBridge {
             JSONObject().put("ok", false).put("error", t.message ?: "native 调用失败")
         }
     }
+
+    /**
+     * 通过 Rust 下载二进制资源（封面图）。
+     *
+     * 不用 `URL.openStream()`：那条路走 Android 系统栈，既受 `usesCleartextTraffic`
+     * 限制（网易云图片直链是 http），又依赖设备系统信任库（魔改 ROM 上证书不全就失败）。
+     */
+    fun fetchBytes(url: String): ByteArray? {
+        val result = call("fetchBytes", JSONObject().put("url", url))
+        if (!result.optBoolean("ok")) {
+            Log.w(TAG, "fetchBytes 失败: ${result.optString("error")} $url")
+            return null
+        }
+        val b64 = result.optJSONObject("data")?.optString("b64").orEmpty()
+        if (b64.isEmpty()) return null
+        return runCatching { android.util.Base64.decode(b64, android.util.Base64.DEFAULT) }.getOrNull()
+    }
+
+    /** 播放器需要的 UA / Referer / Cookie */
+    fun playerHeaders(): Pair<String, Map<String, String>> {
+        val result = call("playerHeaders")
+        if (!result.optBoolean("ok")) return DEFAULT_UA to emptyMap()
+        val data = result.optJSONObject("data") ?: JSONObject()
+        val ua = data.optString("userAgent").ifEmpty { DEFAULT_UA }
+        val headers = LinkedHashMap<String, String>()
+        data.optJSONObject("headers")?.let { obj ->
+            obj.keys().forEach { key -> headers[key] = obj.optString(key) }
+        }
+        return ua to headers
+    }
+
+    private const val DEFAULT_UA =
+        "NeteaseMusic/9.0.75(3010750) Android14;Model:Wear;AppType:android"
 }

@@ -19,6 +19,8 @@ const WATCH_HOST: &str = "https://interface3.music.163.com";
 
 const UA_PC: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 const UA_WATCH: &str = "NeteaseMusic/2.9.105.1776866597(29105);Dalvik/2.1.0 (Linux; U; Android 13; Z9 Build/OPM1.171019.026)";
+/// 取封面 / 播放直链时用的 UA。部分 CDN 对没有 UA / Referer 的请求直接 403。
+const UA_ASSET: &str = "NeteaseMusic/9.0.75(3010750) Android14;Model:Wear;AppType:android";
 const WATCH_MCONFIG: &str = r#"{"IuRPVVmc3WWul9fT":{"version":"135168","appver":"2.9.105"}}"#;
 const WATCH_SECRET: &str = "music_middleuser_andrwarelogin";
 
@@ -88,6 +90,56 @@ impl NcmClient {
 
     pub fn export_cookie(&self) -> String {
         self.cookie.export()
+    }
+
+    /// 供播放器 / 图片加载使用的 Cookie 头（原始 `k=v; k2=v2` 形式）
+    pub fn cookie_header(&self) -> String {
+        self.cookie.to_cookie_string()
+    }
+
+    /// 抓取二进制资源（封面图等），全部走 Rust：
+    ///
+    /// * 用内置的 webpki 根证书，不依赖设备系统信任库；
+    /// * 不受 Android `usesCleartextTraffic` 策略限制（网易云图片直链是 `http://`）；
+    /// * 带上 UA / Referer / Cookie，避免部分 CDN 返回 403。
+    pub fn fetch_bytes(&self, url: &str) -> Result<Vec<u8>> {
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            return Err(anyhow!("不支持的 URL: {url}"));
+        }
+        let cookie = self.cookie_header();
+        let mut req = self
+            .http
+            .get(url)
+            .header("User-Agent", UA_ASSET)
+            .header("Referer", "https://music.163.com/");
+        if !cookie.is_empty() {
+            req = req.header("Cookie", cookie);
+        }
+        let resp = req.send().with_context(|| format!("请求失败: {url}"))?;
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(anyhow!("HTTP {status}"));
+        }
+        let bytes = resp.bytes()?.to_vec();
+        if bytes.is_empty() {
+            return Err(anyhow!("响应为空"));
+        }
+        Ok(bytes)
+    }
+
+    /// 播放器需要的请求头，Kotlin 侧拿去喂 `DefaultHttpDataSource`
+    pub fn player_headers(&self) -> Value {
+        let mut map = Map::new();
+        map.insert("Referer".to_string(), json!("https://music.163.com/"));
+        let cookie = self.cookie_header();
+        if !cookie.is_empty() {
+            map.insert("Cookie".to_string(), json!(cookie));
+        }
+        Value::Object(map)
+    }
+
+    pub fn player_user_agent(&self) -> String {
+        UA_ASSET.to_string()
     }
 
     pub fn is_logged_in(&self) -> bool {
@@ -379,11 +431,50 @@ impl NcmClient {
     // ------------------------------------------------------------------ 音乐
 
     pub fn user_playlists(&mut self, uid: &str) -> Result<Value> {
+        // uid 传空时从 cookie 里的 userId 兜底，避免「看不到收藏」
+        let uid = {
+            let raw = uid.trim();
+            if raw.is_empty() || raw == "0" {
+                self.cookie.user_id().unwrap_or_default()
+            } else {
+                raw.to_string()
+            }
+        };
+        if uid.is_empty() {
+            return Err(anyhow!("未登录或拿不到 uid"));
+        }
+
         let mut params = Map::new();
-        params.insert("uid".to_string(), json!(uid));
+        params.insert("uid".to_string(), json!(&uid));
         params.insert("limit".to_string(), json!("1000"));
         params.insert("offset".to_string(), json!("0"));
-        self.weapi("/weapi/user/playlist", params)
+
+        let has_list = |v: &Value| v.get("playlist").and_then(Value::as_array).map(|a| !a.is_empty()).unwrap_or(false);
+
+        let weapi = self.weapi("/weapi/user/playlist", params.clone());
+        if let Ok(v) = &weapi {
+            if has_list(v) {
+                let mut out = v.clone();
+                if let Some(m) = out.as_object_mut() {
+                    m.insert("_via".to_string(), json!("weapi"));
+                }
+                return Ok(out);
+            }
+        }
+
+        // 穿戴端 eapi 兜底：风控 / 接口变更时 weapi 经常返回空
+        match self.eapi("/api/user/playlist", params) {
+            Ok(v) => {
+                let mut out = if has_list(&v) { v } else { weapi? };
+                let via = if has_list(&out) { "eapi" } else { "weapi" };
+                if let Some(m) = out.as_object_mut() {
+                    m.insert("_via".to_string(), json!(via));
+                    m.insert("_uid".to_string(), json!(&uid));
+                }
+                Ok(out)
+            }
+            Err(e) => weapi.map_err(|e2| anyhow!("weapi: {e2}; eapi: {e}")),
+        }
     }
 
     pub fn playlist_detail(&mut self, id: &str) -> Result<Value> {
