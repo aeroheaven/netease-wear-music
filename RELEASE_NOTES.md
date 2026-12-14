@@ -2,6 +2,16 @@
 
 UI 用 Miuix，协议与加密在 Rust 层（`libncm_core.so`），全部由 GitHub Actions 自动构建发布。
 
+## v1.5.0 播放页重做
+
+- **播放页三段式**：`HorizontalPager`，左右滑动在「播放 / 歌词 / 评论」之间切换，顶部三个小圆点显示当前位置
+- **封面和控制按钮放大**：封面 64dp → 104dp，主播放键做成 60dp 圆形按钮（图标 32dp），上一首/下一首 30dp
+- **歌词可点击跳转**：点任意一句直接把进度 seek 到该句时间戳（当前句高亮 13sp）
+- **评论支持互动**：点赞、回复、查看该条评论的回复楼层、发表新评论；回复框用 Miuix `TextField`
+- 进播放页自动预拉歌词与评论，换歌自动刷新
+- 新增 Rust 接口：`commentLike` / `commentAdd` / `commentReply` / `commentDelete` / `commentFloor`
+  （路径对照 NeteaseCloudMusicApi 的 `module/comment*.js`，`threadId` 为 `R_SO_4_<songId>`）
+
 ## v1.4.1 修复
 
 - **首页推荐歌单没有图片**：`/weapi/v1/discovery/recommend/resource` 返回的封面字段是 `picUrl`，而用户歌单/歌单详情返回的是 `coverImgUrl`。之前只读 `coverImgUrl`，导致首页「推荐歌单」卡片全部无图。现已兼容 `coverImgUrl → picUrl → coverUrl`，并在 `trackCount` 缺失时回退 `playCount`。
@@ -34,3 +44,4 @@ SHA256 51:F8:B4:0C:11:A8:3D:B8:D7:25:A2:AA:70:87:AA:69:CE:99:48:33:79:68:F3:F2:9
 | v1.3.0 | 真机适配：等比自适应放大、修复渲染发虚、R 角边缘留白可调 |
 | v1.4.0 | 修复封面 / 播放 / 收藏，网络请求改用内置根证书 |
 | v1.4.1 | 修复首页推荐歌单封面字段（picUrl / coverImgUrl 兼容） |
+| v1.5.0 | 播放页三段滑动、大按钮、歌词可点、评论互动 |

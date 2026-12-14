@@ -31,11 +31,10 @@ import com.aeroheaven.neteasewear.ui.components.BottomBar
 import com.aeroheaven.neteasewear.ui.components.LoadingBox
 import com.aeroheaven.neteasewear.ui.components.MainTab
 import com.aeroheaven.neteasewear.ui.components.MiniPlayer
-import com.aeroheaven.neteasewear.ui.screens.CommentsScreen
 import com.aeroheaven.neteasewear.ui.screens.HomeScreen
 import com.aeroheaven.neteasewear.ui.screens.LoginScreen
-import com.aeroheaven.neteasewear.ui.screens.LyricsScreen
-import com.aeroheaven.neteasewear.ui.screens.PlayerScreen
+import com.aeroheaven.neteasewear.ui.screens.CommentActions
+import com.aeroheaven.neteasewear.ui.screens.NowPlayingScreen
 import com.aeroheaven.neteasewear.ui.screens.PlaylistListScreen
 import com.aeroheaven.neteasewear.ui.screens.RankEntry
 import com.aeroheaven.neteasewear.ui.screens.SearchScreen
@@ -54,8 +53,6 @@ sealed interface Screen {
     data object Search : Screen
     data object Mine : Screen
     data object Player : Screen
-    data object Lyrics : Screen
-    data object Comments : Screen
     data object Songs : Screen
     data object Playlists : Screen
     data object MyPlaylists : Screen
@@ -141,6 +138,11 @@ fun NcmApp(
     // 歌词
     var lyric by remember { mutableStateOf<String?>(null) }
     var lyricLoading by remember { mutableStateOf(false) }
+
+    // 评论楼层（某条评论的回复）
+    var floor by remember { mutableStateOf<List<Comment>>(emptyList()) }
+    var floorParent by remember { mutableStateOf<Comment?>(null) }
+    var floorLoading by remember { mutableStateOf(false) }
 
     // 搜索
     var keyword by remember { mutableStateOf("") }
@@ -256,19 +258,97 @@ fun NcmApp(
         }
     }
 
-    fun openComments() {
-        val song = playerState.current ?: return
+    /** 打开播放页时一次拉齐歌词与评论（左右滑动即可看到） */
+    fun loadNowPlaying(songId: Long) {
+        lyric = null
+        lyricLoading = true
         comments = emptyList()
         commentsError = null
         commentsLoading = true
-        nav.push(Screen.Comments)
+        floorParent = null
+        floor = emptyList()
         scope.launch {
-            runCatching { repo.comments(song.id, 0, 40) }
+            runCatching { repo.lyric(songId) }
+                .onSuccess { lyric = it }
+                .onFailure { lyric = null }
+            lyricLoading = false
+        }
+        scope.launch {
+            runCatching { repo.comments(songId, 0, 40) }
                 .onSuccess { comments = it }
                 .onFailure { commentsError = it.message ?: "评论加载失败" }
             commentsLoading = false
         }
     }
+
+    val commentActions = CommentActions(
+        onLike = { target, like ->
+            val song = playerState.current
+            if (song == null) {
+                toast("还没有播放中的歌曲")
+            } else {
+                scope.launch {
+                    runCatching { repo.commentLike(song.id, target.id, like) }
+                        .onSuccess {
+                            comments = comments.map { c ->
+                                if (c.id == target.id) {
+                                    c.copy(likedCount = (c.likedCount + if (like) 1 else -1).coerceAtLeast(0))
+                                } else {
+                                    c
+                                }
+                            }
+                            toast(if (like) "已点赞" else "已取消")
+                        }
+                        .onFailure { toast(it.message ?: "操作失败") }
+                }
+            }
+        },
+        onSend = { text ->
+            val song = playerState.current
+            if (song == null) {
+                toast("还没有播放中的歌曲")
+            } else {
+                scope.launch {
+                    runCatching { repo.commentAdd(song.id, text) }
+                        .onSuccess {
+                            toast("评论已发送")
+                            runCatching { repo.comments(song.id, 0, 40) }.onSuccess { comments = it }
+                        }
+                        .onFailure { toast(it.message ?: "发送失败") }
+                }
+            }
+        },
+        onReply = { target, text ->
+            val song = playerState.current
+            if (song == null) {
+                toast("还没有播放中的歌曲")
+            } else {
+                scope.launch {
+                    runCatching { repo.commentReply(song.id, target.id, text) }
+                        .onSuccess { toast("回复已发送") }
+                        .onFailure { toast(it.message ?: "回复失败") }
+                }
+            }
+        },
+        onLoadFloor = { target ->
+            val song = playerState.current
+            if (song != null) {
+                floorParent = target
+                floor = emptyList()
+                floorLoading = true
+                scope.launch {
+                    runCatching { repo.commentFloor(song.id, target.id) }
+                        .onSuccess { floor = it }
+                        .onFailure { toast(it.message ?: "回复加载失败") }
+                    floorLoading = false
+                }
+            }
+        },
+        onCloseFloor = {
+            floorParent = null
+            floor = emptyList()
+        },
+    )
 
     @Composable
     fun renderScreen() {
@@ -393,56 +473,47 @@ fun NcmApp(
                 onPlay = { song -> playSong(song, songs) },
             )
 
-            Screen.Player -> PlayerScreen(
-                state = playerState,
-                onBack = { nav.pop() },
-                onToggle = { PlayerHolder.toggle() },
-                onNext = { PlayerHolder.next() },
-                onPrevious = { PlayerHolder.previous() },
-                onSeek = { PlayerHolder.seekTo(it) },
-                onLyrics = {
-                    val song = playerState.current ?: return@PlayerScreen
-                    lyric = null
-                    lyricLoading = true
-                    nav.push(Screen.Lyrics)
-                    scope.launch {
-                        runCatching { repo.lyric(song.id) }
-                            .onSuccess { lyric = it }
-                            .onFailure { lyric = null }
-                        lyricLoading = false
+            Screen.Player -> {
+                val song = playerState.current
+                // 进入播放页就预加载歌词和评论；换歌时重新拉
+                LaunchedEffect(song?.id, nav.current) {
+                    if (nav.current == Screen.Player && song != null) {
+                        loadNowPlaying(song.id)
                     }
-                },
-                onComments = { openComments() },
-                onLike = {
-                    val song = playerState.current
-                    if (song == null) {
-                        toast("还没有播放中的歌曲")
-                    } else {
-                        scope.launch {
-                            runCatching { repo.like(song.id, true) }
-                                .onSuccess { toast("已添加到我喜欢的音乐") }
-                                .onFailure { toast(it.message ?: "操作失败") }
+                }
+                NowPlayingScreen(
+                    state = playerState,
+                    lyric = lyric,
+                    lyricLoading = lyricLoading,
+                    comments = comments,
+                    commentsLoading = commentsLoading,
+                    commentsError = commentsError,
+                    floor = floor,
+                    floorParent = floorParent,
+                    floorLoading = floorLoading,
+                    actions = commentActions,
+                    onBack = { nav.pop() },
+                    onToggle = { PlayerHolder.toggle() },
+                    onNext = { PlayerHolder.next() },
+                    onPrevious = { PlayerHolder.previous() },
+                    onSeek = { PlayerHolder.seekTo(it) },
+                    onLikeSong = {
+                        val current = playerState.current
+                        if (current == null) {
+                            toast("还没有播放中的歌曲")
+                        } else {
+                            scope.launch {
+                                runCatching { repo.like(current.id, true) }
+                                    .onSuccess { toast("已添加到我喜欢的音乐") }
+                                    .onFailure { toast(it.message ?: "操作失败") }
+                            }
                         }
-                    }
-                },
-            )
-
-            Screen.Lyrics -> LyricsScreen(
-                title = playerState.current?.name.orEmpty(),
-                lyric = lyric,
-                loading = lyricLoading,
-                state = playerState,
-                onBack = { nav.pop() },
-            )
-
-            Screen.Comments -> CommentsScreen(
-                title = playerState.current?.name.orEmpty(),
-                total = comments.size,
-                comments = comments,
-                loading = commentsLoading,
-                error = commentsError,
-                onBack = { nav.pop() },
-            )
+                    },
+                    onReloadComments = {
+                        playerState.current?.let { loadNowPlaying(it.id) }
+                    },
+                )
+            }
         }
     }
 

@@ -1,0 +1,617 @@
+package com.aeroheaven.neteasewear.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aeroheaven.neteasewear.data.Comment
+import com.aeroheaven.neteasewear.player.PlayerHolder
+import com.aeroheaven.neteasewear.ui.Accent
+import com.aeroheaven.neteasewear.ui.LocalEdgeInset
+import com.aeroheaven.neteasewear.ui.components.EmptyBox
+import com.aeroheaven.neteasewear.ui.components.Muted
+import com.aeroheaven.neteasewear.ui.components.RemoteImage
+import com.aeroheaven.neteasewear.ui.components.formatDuration
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
+import top.yukonga.miuix.kmp.icon.extended.ChevronForward
+import top.yukonga.miuix.kmp.icon.extended.Pause
+import top.yukonga.miuix.kmp.icon.extended.Play
+
+/** 评论区的交互回调，集中传递避免参数爆炸 */
+class CommentActions(
+    val onLike: (Comment, Boolean) -> Unit,
+    val onSend: (String) -> Unit,
+    val onReply: (Comment, String) -> Unit,
+    val onLoadFloor: (Comment) -> Unit,
+    val onCloseFloor: () -> Unit,
+)
+
+/**
+ * 正在播放：一屏三段，**左右滑动**切换。
+ *
+ * | 页 | 内容 |
+ * | --- | --- |
+ * | 0 | 播放控制：大封面 + 大按钮 |
+ * | 1 | 歌词：点击任意一行跳到该进度 |
+ * | 2 | 评论：点赞 / 回复 / 查看回复 |
+ *
+ * 手表可用区只有 227dp，所以这里不用 WatchScreen 的标题栏，
+ * 返回键做成左上角浮层；页码用顶部三个小圆点表示。
+ */
+@Composable
+fun NowPlayingScreen(
+    state: PlayerHolder.State,
+    lyric: String?,
+    lyricLoading: Boolean,
+    comments: List<Comment>,
+    commentsLoading: Boolean,
+    commentsError: String?,
+    floor: List<Comment>,
+    floorParent: Comment?,
+    floorLoading: Boolean,
+    actions: CommentActions,
+    onBack: () -> Unit,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onLikeSong: () -> Unit,
+    onReloadComments: () -> Unit,
+) {
+    val pager = rememberPagerState(pageCount = { 3 })
+    val edge = LocalEdgeInset.current
+
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
+            when (page) {
+                0 -> PlayerPage(
+                    state = state,
+                    edge = edge,
+                    onToggle = onToggle,
+                    onNext = onNext,
+                    onPrevious = onPrevious,
+                    onSeek = onSeek,
+                    onHintClick = onLikeSong,
+                )
+                1 -> LyricsPage(
+                    lyric = lyric,
+                    loading = lyricLoading,
+                    state = state,
+                    edge = edge,
+                    onSeek = onSeek,
+                )
+                else -> CommentsPage(
+                    comments = comments,
+                    loading = commentsLoading,
+                    error = commentsError,
+                    floor = floor,
+                    floorParent = floorParent,
+                    floorLoading = floorLoading,
+                    actions = actions,
+                    edge = edge,
+                    onReload = onReloadComments,
+                )
+            }
+        }
+
+        // 页码指示：三个点，当前页高亮
+        Row(
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            repeat(3) { index ->
+                val selected = pager.currentPage == index
+                Box(
+                    modifier = Modifier
+                        .size(if (selected) 7.dp else 5.dp)
+                        .background(if (selected) Accent else Color(0xFF4A4A50), CircleShape),
+                )
+            }
+        }
+
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier.align(Alignment.TopStart),
+            minWidth = 34.dp,
+            minHeight = 34.dp,
+        ) {
+            Icon(
+                imageVector = MiuixIcons.ChevronBackward,
+                contentDescription = "返回",
+                tint = Accent,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ 第 1 页：播放 */
+
+@Composable
+private fun PlayerPage(
+    state: PlayerHolder.State,
+    edge: Dp,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onHintClick: () -> Unit,
+) {
+    val song = state.current
+    if (song == null) {
+        EmptyBox(text = "还没有播放中的歌曲")
+        return
+    }
+
+    var dragging by remember { mutableStateOf(false) }
+    var dragValue by remember { mutableStateOf(0f) }
+    val duration = state.durationMs.coerceAtLeast(1L)
+    val progress = if (dragging) dragValue else (state.positionMs.toFloat() / duration)
+    val position = if (dragging) (dragValue * duration).toLong() else state.positionMs
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = edge + 2.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(14.dp))
+        RemoteImage(
+            url = song.cover,
+            modifier = Modifier.size(104.dp),
+            circle = true,
+            requestPx = 460,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = song.name,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = song.artist,
+            fontSize = 11.sp,
+            color = Muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Slider(
+            value = progress.coerceIn(0f, 1f),
+            onValueChange = {
+                dragging = true
+                dragValue = it
+            },
+            onValueChangeFinished = {
+                onSeek((dragValue * duration).toLong())
+                dragging = false
+            },
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(text = formatDuration(position), fontSize = 9.sp, color = Muted)
+            Text(text = formatDuration(state.durationMs), fontSize = 9.sp, color = Muted)
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        // 控制区：主按钮明显大于两侧
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            IconButton(onClick = onPrevious, minWidth = 44.dp, minHeight = 44.dp) {
+                Icon(
+                    imageVector = MiuixIcons.ChevronBackward,
+                    contentDescription = "上一首",
+                    tint = Accent,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(60.dp)
+                    .background(Accent, CircleShape)
+                    .clickable(onClick = onToggle),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (state.playing) MiuixIcons.Pause else MiuixIcons.Play,
+                    contentDescription = if (state.playing) "暂停" else "播放",
+                    tint = Color.Black,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+            IconButton(onClick = onNext, minWidth = 44.dp, minHeight = 44.dp) {
+                Icon(
+                    imageVector = MiuixIcons.ChevronForward,
+                    contentDescription = "下一首",
+                    tint = Accent,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = state.error ?: "长按封面喜欢 · 左右滑动切换",
+            fontSize = 9.sp,
+            color = if (state.error != null) Color(0xFFFF6B6B) else Muted,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onHintClick)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+/* ------------------------------------------------------------------ 第 2 页：歌词 */
+
+@Composable
+private fun LyricsPage(
+    lyric: String?,
+    loading: Boolean,
+    state: PlayerHolder.State,
+    edge: Dp,
+    onSeek: (Long) -> Unit,
+) {
+    if (loading) {
+        EmptyBox(text = "歌词加载中…")
+        return
+    }
+    val lines = remember(lyric) { parseLrc(lyric.orEmpty()) }
+    if (lines.isEmpty()) {
+        EmptyBox(text = "暂无歌词")
+        return
+    }
+
+    val listState = rememberLazyListState()
+    val currentIndex = remember(state.positionMs, lines) {
+        lines.indexOfLast { it.timeMs <= state.positionMs }
+    }
+    LaunchedEffect(currentIndex) {
+        if (currentIndex >= 0) {
+            listState.animateScrollToItem((currentIndex - 1).coerceAtLeast(0))
+        }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+        contentPadding = PaddingValues(horizontal = edge, vertical = 34.dp),
+    ) {
+        itemsIndexed(lines) { index, line ->
+            val active = index == currentIndex
+            Text(
+                text = line.text,
+                fontSize = if (active) 13.sp else 11.sp,
+                color = if (active) Accent else Muted,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                // 点歌词直接跳到该句
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSeek(line.timeMs) }
+                    .padding(vertical = 1.dp),
+            )
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ 第 3 页：评论 */
+
+@Composable
+private fun CommentsPage(
+    comments: List<Comment>,
+    loading: Boolean,
+    error: String?,
+    floor: List<Comment>,
+    floorParent: Comment?,
+    floorLoading: Boolean,
+    actions: CommentActions,
+    edge: Dp,
+    onReload: () -> Unit,
+) {
+    var selected by remember { mutableStateOf<Comment?>(null) }
+    var replying by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf("") }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 楼层视图优先
+        if (floorParent != null) {
+            Column(modifier = Modifier.fillMaxSize().padding(top = 16.dp, bottom = 6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = edge),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "回复（${floor.size}）",
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "返回",
+                        fontSize = 11.sp,
+                        color = Accent,
+                        modifier = Modifier.clickable { actions.onCloseFloor() }.padding(4.dp),
+                    )
+                }
+                when {
+                    floorLoading -> EmptyBox(text = "加载回复…")
+                    floor.isEmpty() -> EmptyBox(text = "还没有回复")
+                    else -> LazyColumn(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = edge),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                    ) {
+                        items(floor, key = { "floor-${it.id}-${it.hot}" }) { item ->
+                            CommentRow(item, small = true) { }
+                        }
+                    }
+                }
+            }
+            return@Box
+        }
+
+        when {
+            loading -> EmptyBox(text = "加载评论…")
+            error != null -> Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(text = error, fontSize = 11.sp, color = Muted)
+                Text(
+                    text = "点击重试",
+                    fontSize = 11.sp,
+                    color = Accent,
+                    modifier = Modifier.clickable { onReload() }.padding(top = 6.dp),
+                )
+            }
+            comments.isEmpty() -> EmptyBox(text = "还没有评论，说两句？")
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(horizontal = edge, vertical = 34.dp),
+            ) {
+                items(comments, key = { "${it.id}-${it.hot}" }) { comment ->
+                    CommentRow(comment) { selected = comment }
+                }
+            }
+        }
+
+        // 底部操作面板
+        val target = selected
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp, vertical = 2.dp),
+        ) {
+            if (target == null) {
+                Text(
+                    text = "＋ 写评论",
+                    fontSize = 11.sp,
+                    color = Accent,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            selected = NEW_COMMENT
+                            replying = false
+                            draft = ""
+                        }
+                        .padding(vertical = 4.dp),
+                )
+            } else if (replying) {
+                Card(cornerRadius = 12.dp, insideMargin = PaddingValues(6.dp)) {
+                    Text(
+                        text = "回复 @${target.nickname}",
+                        fontSize = 10.sp,
+                        color = Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        label = "写回复…",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        ActionText("取消") {
+                            replying = false
+                            draft = ""
+                        }
+                        ActionText("发送") {
+                            if (draft.isNotBlank()) actions.onReply(target, draft.trim())
+                            replying = false
+                            draft = ""
+                            selected = null
+                        }
+                    }
+                }
+            } else if (target.id == 0L) {
+                Card(cornerRadius = 12.dp, insideMargin = PaddingValues(6.dp)) {
+                    Text(text = "写新评论", fontSize = 10.sp, color = Muted)
+                    TextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        label = "说点什么…",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        ActionText("取消") {
+                            selected = null
+                            draft = ""
+                        }
+                        ActionText("发送") {
+                            if (draft.isNotBlank()) actions.onSend(draft.trim())
+                            selected = null
+                            draft = ""
+                        }
+                    }
+                }
+            } else {
+                Card(cornerRadius = 12.dp, insideMargin = PaddingValues(6.dp)) {
+                    Text(
+                        text = target.nickname.ifBlank { "评论" },
+                        fontSize = 10.sp,
+                        color = Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        ActionText(if (target.likedCount > 0) "赞 ${target.likedCount}" else "赞") {
+                            actions.onLike(target, true)
+                            selected = null
+                        }
+                        ActionText("回复") { replying = true }
+                        ActionText("看回复") {
+                            actions.onLoadFloor(target)
+                            selected = null
+                        }
+                        ActionText("关闭") { selected = null }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 用 id=0 表示「新评论」这条虚拟评论 */
+private val NEW_COMMENT = Comment(0L, "", "", "", 0, 0L)
+
+@Composable
+private fun ActionText(text: String, onClick: () -> Unit) {
+    Text(
+        text = text,
+        fontSize = 11.sp,
+        color = Accent,
+        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 5.dp),
+    )
+}
+
+@Composable
+private fun CommentRow(comment: Comment, small: Boolean = false, onClick: (Comment) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick(comment) }
+            .padding(vertical = 1.dp),
+    ) {
+        RemoteImage(
+            url = comment.avatar.takeIf { it.isNotBlank() },
+            modifier = Modifier.size(if (small) 16.dp else 22.dp),
+            circle = true,
+            requestPx = 120,
+        )
+        Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = comment.nickname,
+                    fontSize = 10.sp,
+                    color = Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (comment.hot) {
+                    Text(
+                        text = "热",
+                        fontSize = 7.sp,
+                        color = Color.White,
+                        modifier = Modifier
+                            .padding(start = 4.dp)
+                            .background(Accent, RoundedCornerShape(3.dp))
+                            .padding(horizontal = 3.dp, vertical = 1.dp),
+                    )
+                }
+                if (comment.likedCount > 0) {
+                    Text(
+                        text = "· ${comment.likedCount}",
+                        fontSize = 10.sp,
+                        color = Muted,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            }
+            if (comment.replyTo != null) {
+                Text(
+                    text = "回复 @${comment.replyTo}",
+                    fontSize = 10.sp,
+                    color = Accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = comment.content,
+                fontSize = if (small) 11.sp else 12.sp,
+                maxLines = if (small) 3 else 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 1.dp),
+            )
+        }
+    }
+}

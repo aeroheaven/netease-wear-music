@@ -419,6 +419,76 @@ impl NcmClient {
         self.weapi(&path, params)
     }
 
+    // ------------------------------------------------------------ 评论写操作
+    //
+    // 路径对照 NeteaseCloudMusicApi 的 module/comment*.js：
+    // 那边写的是 `/api/...` + crypto=weapi，request 工具会把前缀 `/api` 换成 `/weapi`，
+    // 所以这里直接写 `/weapi/...`。threadId 都是 `R_SO_4_<songId>`。
+
+    fn song_thread(song_id: &str) -> String {
+        format!("R_SO_4_{song_id}")
+    }
+
+    /// 点赞 / 取消点赞评论
+    pub fn comment_like(&mut self, song_id: &str, comment_id: &str, like: bool) -> Result<Value> {
+        let path = if like {
+            "/weapi/v1/comment/like"
+        } else {
+            "/weapi/v1/comment/unlike"
+        };
+        let mut params = Map::new();
+        params.insert("threadId".to_string(), json!(Self::song_thread(song_id)));
+        params.insert("commentId".to_string(), json!(comment_id));
+        self.weapi(path, params)
+    }
+
+    /// 发表评论
+    pub fn comment_add(&mut self, song_id: &str, content: &str) -> Result<Value> {
+        if content.trim().is_empty() {
+            return Err(anyhow!("评论内容为空"));
+        }
+        let mut params = Map::new();
+        params.insert("threadId".to_string(), json!(Self::song_thread(song_id)));
+        params.insert("content".to_string(), json!(content.trim()));
+        self.weapi("/weapi/resource/comments/add", params)
+    }
+
+    /// 回复某条评论
+    pub fn comment_reply(&mut self, song_id: &str, comment_id: &str, content: &str) -> Result<Value> {
+        if content.trim().is_empty() {
+            return Err(anyhow!("回复内容为空"));
+        }
+        let mut params = Map::new();
+        params.insert("threadId".to_string(), json!(Self::song_thread(song_id)));
+        params.insert("commentId".to_string(), json!(comment_id));
+        params.insert("content".to_string(), json!(content.trim()));
+        self.weapi("/weapi/resource/comments/reply", params)
+    }
+
+    /// 删除自己发的评论
+    pub fn comment_delete(&mut self, song_id: &str, comment_id: &str) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("threadId".to_string(), json!(Self::song_thread(song_id)));
+        params.insert("commentId".to_string(), json!(comment_id));
+        self.weapi("/weapi/resource/comments/delete", params)
+    }
+
+    /// 某条评论的回复列表（楼层）。`time` 传 -1 表示从最新开始。
+    pub fn comment_floor(
+        &mut self,
+        song_id: &str,
+        parent_id: &str,
+        time: i64,
+        limit: u32,
+    ) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("parentCommentId".to_string(), json!(parent_id));
+        params.insert("threadId".to_string(), json!(Self::song_thread(song_id)));
+        params.insert("time".to_string(), json!(if time <= 0 { -1 } else { time }));
+        params.insert("limit".to_string(), json!(limit));
+        self.weapi("/weapi/resource/comment/floor/get", params)
+    }
+
     /// 生成扫码登录用的 unikey
     ///
     /// 返回 `{"code":200,"unikey":"..."}`，二维码内容为

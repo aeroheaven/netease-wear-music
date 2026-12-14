@@ -250,8 +250,68 @@ class NcmRepository(private val prefs: Prefs) {
         return result
     }
 
-    suspend fun scrobble(id: Long, sourceId: String = "") {
-        runCatching {
+    // ---------------------------------------------------------- 评论写操作
+
+    /** 点赞 / 取消点赞某条评论 */
+    suspend fun commentLike(songId: Long, commentId: Long, like: Boolean) {
+        val data = call("commentLike") {
+            put("id", songId.toString())
+            put("commentId", commentId.toString())
+            put("like", like)
+        }
+        requireOk(data)
+    }
+
+    /** 发表评论 */
+    suspend fun commentAdd(songId: Long, content: String) {
+        val data = call("commentAdd") {
+            put("id", songId.toString())
+            put("content", content)
+        }
+        requireOk(data)
+    }
+
+    /** 回复某条评论 */
+    suspend fun commentReply(songId: Long, commentId: Long, content: String) {
+        val data = call("commentReply") {
+            put("id", songId.toString())
+            put("commentId", commentId.toString())
+            put("content", content)
+        }
+        requireOk(data)
+    }
+
+    /** 删除自己发的评论 */
+    suspend fun commentDelete(songId: Long, commentId: Long) {
+        val data = call("commentDelete") {
+            put("id", songId.toString())
+            put("commentId", commentId.toString())
+        }
+        requireOk(data)
+    }
+
+    /**
+     * 某条评论的回复列表。
+     *
+     * `/weapi/resource/comment/floor/get` 的返回是 `{code, data:{comments:[...]}}`，
+     * 与主评论列表的 `{hotComments, comments}` 结构不同，这里兼容两种。
+     */
+    suspend fun commentFloor(songId: Long, parentId: Long, limit: Int = 30): List<Comment> {
+        val data = call("commentFloor") {
+            put("id", songId.toString())
+            put("parentId", parentId.toString())
+            put("limit", limit)
+            put("time", -1)
+        }
+        requireOk(data)
+        val inner = data.optJSONObject("data") ?: data
+        val array = inner.optJSONArray("comments") ?: return emptyList()
+        val result = ArrayList<Comment>(array.length())
+        array.toComments(hot = false, into = result)
+        return result
+    }
+
+    suspend fun scrobble(id: Long, sourceId: String = "") {        runCatching {
             call("scrobble") {
                 put("id", id.toString())
                 put("sourceId", sourceId)

@@ -132,6 +132,20 @@ fn dispatch(method: &str, args: &Value) -> String {
             "qrCreate" => client.qr_create()?,
             "qrCheck" => client.qr_check(&s("key"))?,
             "comments" => client.comments(&s("id"), num("offset", 0), num("limit", 30))?,
+            "commentLike" => client.comment_like(
+                &s("id"),
+                &s("commentId"),
+                args.get("like").and_then(Value::as_bool).unwrap_or(true),
+            )?,
+            "commentAdd" => client.comment_add(&s("id"), &s("content"))?,
+            "commentReply" => client.comment_reply(&s("id"), &s("commentId"), &s("content"))?,
+            "commentDelete" => client.comment_delete(&s("id"), &s("commentId"))?,
+            "commentFloor" => client.comment_floor(
+                &s("id"),
+                &s("parentId"),
+                args.get("time").and_then(Value::as_i64).unwrap_or(-1),
+                num("limit", 20),
+            )?,
             "userPlaylists" => client.user_playlists(&s("uid"))?,
             "playlistDetail" => client.playlist_detail(&s("id"))?,
             "songUrl" => {
