@@ -51,6 +51,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
+import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.icon.extended.Music
 import com.aeroheaven.neteasewear.data.NcmBridge
 import com.aeroheaven.neteasewear.data.Song
@@ -73,7 +74,8 @@ val Muted = Color(0xFF9A9AA2)
 private const val IMAGE_CACHE_BYTES = 12 * 1024 * 1024
 
 private val imageCache = object : LruCache<String, ImageBitmap>(IMAGE_CACHE_BYTES) {
-    override fun sizeOf(key: String, value: ImageBitmap): Int = value.byteCount
+    // ImageBitmap 没有跨平台可用的 byteCount，按 ARGB_8888 估算即可
+    override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
 }
 
 /**
@@ -280,6 +282,8 @@ fun SongRow(
     playing: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    /** 行尾的「⋯」：长按是隐藏手势，这里给一个看得见的入口 */
+    onMoreClick: (() -> Unit)? = null,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -312,6 +316,19 @@ fun SongRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (onMoreClick != null) {
+                // 用 padding 把可点区域撑到接近 32dp，小屏上不至于点不准
+                Icon(
+                    imageVector = MiuixIcons.More,
+                    contentDescription = "更多操作",
+                    tint = if (playing) Accent else Muted,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onMoreClick)
+                        .padding(3.dp),
+                )
+            }
         }
     }
 }
@@ -342,6 +359,39 @@ fun EmptyBox(text: String, modifier: Modifier = Modifier) {
 
 /** 圆形封面占位 */
 @Composable
+/** 评论、动态用的相对时间：刚刚 / 12分钟前 / 3天前 / 2024-05-01 */
+fun relativeTime(timestampMs: Long): String {
+    if (timestampMs <= 0L) return ""
+    val delta = System.currentTimeMillis() - timestampMs
+    if (delta < 0L) return "刚刚"
+    val minute = 60_000L
+    val hour = 60 * minute
+    val day = 24 * hour
+    return when {
+        delta < minute -> "刚刚"
+        delta < hour -> "${delta / minute} 分钟前"
+        delta < day -> "${delta / hour} 小时前"
+        delta < 30 * day -> "${delta / day} 天前"
+        else -> {
+            val date = java.util.Date(timestampMs)
+            val calendar = java.util.Calendar.getInstance()
+            calendar.time = date
+            "%04d-%02d-%02d".format(
+                calendar.get(java.util.Calendar.YEAR),
+                calendar.get(java.util.Calendar.MONTH) + 1,
+                calendar.get(java.util.Calendar.DAY_OF_MONTH),
+            )
+        }
+    }
+}
+
+/** 点赞数等大范围计数：12.4k / 3.1w */
+fun compactCount(count: Int): String = when {
+    count >= 10_000 -> "%.1fw".format(count / 10_000.0)
+    count >= 1_000 -> "%.1fk".format(count / 1_000.0)
+    else -> count.toString()
+}
+
 fun formatDuration(ms: Long): String {
     if (ms <= 0) return "0:00"
     val totalSeconds = ms / 1000

@@ -154,6 +154,7 @@ fun HomeScreen(
                         playing = song.id == nowPlaying.current?.id,
                         onClick = { onPlaySong(song) },
                         onLongClick = { onLongPressSong(song) },
+                        onMoreClick = { onLongPressSong(song)},
                     )
                 }
             }

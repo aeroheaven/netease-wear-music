@@ -262,12 +262,28 @@ fun PlaylistCard(playlist: com.aeroheaven.neteasewear.data.Playlist, onClick: ()
     Column(
         modifier = Modifier.width(86.dp).clickable(onClick = onClick),
     ) {
-        RemoteImage(
-            url = playlist.cover,
-            modifier = Modifier.size(86.dp),
-            requestPx = 320,
-            corner = 10.dp,
-        )
+        Box {
+            RemoteImage(
+                url = playlist.cover,
+                modifier = Modifier.size(86.dp),
+                requestPx = 320,
+                corner = 10.dp,
+            )
+            // 曲目数 / 播放量角标，之前只有推荐位有数据时也显示得出来
+            if (playlist.sizeLabel != "歌单") {
+                Text(
+                    text = playlist.sizeLabel,
+                    fontSize = 8.sp,
+                    color = Color.White,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(3.dp)
+                        .background(Color(0x99000000), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 3.dp, vertical = 1.dp),
+                )
+            }
+        }
         Text(
             text = playlist.name,
             fontSize = 11.sp,

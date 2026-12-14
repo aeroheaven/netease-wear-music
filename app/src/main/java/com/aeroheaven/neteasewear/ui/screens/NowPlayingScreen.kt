@@ -29,7 +29,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,7 +48,9 @@ import com.aeroheaven.neteasewear.ui.LocalEdgeInset
 import com.aeroheaven.neteasewear.ui.components.EmptyBox
 import com.aeroheaven.neteasewear.ui.components.Muted
 import com.aeroheaven.neteasewear.ui.components.RemoteImage
+import com.aeroheaven.neteasewear.ui.components.compactCount
 import com.aeroheaven.neteasewear.ui.components.formatDuration
+import com.aeroheaven.neteasewear.ui.components.relativeTime
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -59,6 +63,9 @@ import top.yukonga.miuix.kmp.icon.extended.ChevronForward
 import top.yukonga.miuix.kmp.icon.extended.Pause
 import top.yukonga.miuix.kmp.icon.extended.Play
 
+/** 播放页三段的名字，顺序与 HorizontalPager 的页序一致 */
+private val PAGER_TABS = listOf("播放", "歌词", "评论")
+
 /** 评论区的交互回调，集中传递避免参数爆炸 */
 class CommentActions(
     val onLike: (Comment, Boolean) -> Unit,
@@ -68,6 +75,10 @@ class CommentActions(
     val onCloseFloor: () -> Unit,
     /** 删除自己的评论 */
     val onDelete: (Comment) -> Unit = {},
+    /** 下一页评论 */
+    val onLoadMore: () -> Unit = {},
+    /** 是否还有更多可翻 */
+    val canLoadMore: Boolean = false,
 )
 
 /**
@@ -114,7 +125,8 @@ fun NowPlayingScreen(
     /** 查看播放队列 */
     onOpenQueue: () -> Unit,
 ) {
-    val pager = rememberPagerState(pageCount = { 3 })
+    val pager = rememberPagerState(pageCount = { PAGER_TABS.size })
+    val scope = rememberCoroutineScope()
     val edge = LocalEdgeInset.current
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
@@ -160,17 +172,25 @@ fun NowPlayingScreen(
             }
         }
 
-        // 页码指示：三个点，当前页高亮
+        // 页签：原本只是三个点，用户看不出「这里能左右滑」，改成可点击的文字分段
         Row(
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            repeat(3) { index ->
+            PAGER_TABS.forEachIndexed { index, label ->
                 val selected = pager.currentPage == index
-                Box(
+                Text(
+                    text = label,
+                    fontSize = 9.sp,
+                    color = if (selected) Accent else Muted,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier
-                        .size(if (selected) 7.dp else 5.dp)
-                        .background(if (selected) Accent else Color(0xFF4A4A50), CircleShape),
+                        .background(
+                            if (selected) Color(0xFF1C1C21) else Color.Transparent,
+                            RoundedCornerShape(8.dp),
+                        )
+                        .clickable { scope.launch { pager.animateScrollToPage(index) } }
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
         }
@@ -545,6 +565,20 @@ private fun CommentsPage(
                 items(comments, key = { "${it.id}-${it.hot}" }) { comment ->
                     CommentRow(comment) { selected = comment }
                 }
+                if (actions.canLoadMore) {
+                    item(key = "load-more") {
+                        Text(
+                            text = if (loading) "加载中…" else "加载更多评论",
+                            fontSize = 11.sp,
+                            color = Accent,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !loading, onClick = actions.onLoadMore)
+                                .padding(vertical = 8.dp),
+                        )
+                    }
+                }
             }
         }
 
@@ -722,7 +756,11 @@ private fun CommentRow(comment: Comment, small: Boolean = false, onClick: (Comme
                 }
                 if (comment.likedCount > 0) {
                     Text(
-                        text = if (comment.liked) "· 已赞 ${comment.likedCount}" else "· ${comment.likedCount}",
+                        text = if (comment.liked) {
+                            "· 已赞 ${compactCount(comment.likedCount)}"
+                        } else {
+                            "· ${compactCount(comment.likedCount)}"
+                        },
                         fontSize = 10.sp,
                         color = if (comment.liked) Accent else Muted,
                         modifier = Modifier.padding(start = 4.dp),
@@ -746,6 +784,15 @@ private fun CommentRow(comment: Comment, small: Boolean = false, onClick: (Comme
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 1.dp),
             )
+            val time = relativeTime(comment.time)
+            if (time.isNotBlank()) {
+                Text(
+                    text = time,
+                    fontSize = 8.sp,
+                    color = Muted,
+                    modifier = Modifier.padding(top = 1.dp),
+                )
+            }
         }
     }
 }

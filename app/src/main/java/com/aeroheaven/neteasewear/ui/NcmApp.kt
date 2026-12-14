@@ -38,7 +38,6 @@ import com.aeroheaven.neteasewear.ui.components.MainTab
 import com.aeroheaven.neteasewear.ui.components.MiniPlayer
 import com.aeroheaven.neteasewear.ui.screens.HomeScreen
 import com.aeroheaven.neteasewear.ui.screens.LoginScreen
-import com.aeroheaven.neteasewear.ui.screens.CommentActions
 import com.aeroheaven.neteasewear.ui.screens.TermsScreen
 import com.aeroheaven.neteasewear.ui.screens.NowPlayingScreen
 import com.aeroheaven.neteasewear.ui.screens.PlaylistListScreen
@@ -53,49 +52,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
-
-sealed interface Screen {
-    data object Login : Screen
-    data object Home : Screen
-    data object Search : Screen
-    data object Mine : Screen
-    data object Player : Screen
-    data object Songs : Screen
-    data object Playlists : Screen
-    data object MyPlaylists : Screen
-    data object Queue : Screen
-}
-
-/** 网易云官方的三个榜单 id */
-private val RANKS = listOf(
-    RankEntry(3778678L, "热歌榜", "云音乐官方 TOP 排行"),
-    RankEntry(19723756L, "飙升榜", "每天更新，升得最快"),
-    RankEntry(3779629L, "新歌榜", "最新上架的单曲"),
-)
-
-private class Nav {
-    private val stack = mutableStateListOf<Screen>()
-    var current by mutableStateOf<Screen>(Screen.Home)
-        private set
-
-    val canGoBack: Boolean get() = stack.isNotEmpty()
-
-    fun push(screen: Screen) {
-        stack.add(current)
-        current = screen
-    }
-
-    fun pop(): Boolean {
-        if (stack.isEmpty()) return false
-        current = stack.removeAt(stack.lastIndex)
-        return true
-    }
-
-    fun reset(screen: Screen) {
-        stack.clear()
-        current = screen
-    }
-}
 
 @Composable
 fun NcmApp(
@@ -131,10 +87,6 @@ fun NcmApp(
     // 首页页签（推荐/我的歌单/榜单），提到这里以免进子页返回后重置
     var homeTab by remember { mutableStateOf(0) }
 
-    // 搜索热榜
-    var hotKeywords by remember { mutableStateOf<List<String>>(emptyList()) }
-    var hotLoading by remember { mutableStateOf(false) }
-
     // 我的收藏（用户自己的歌单）
     var myPlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
     var mineLoading by remember { mutableStateOf(false) }
@@ -148,10 +100,8 @@ fun NcmApp(
 
     var playlistsTitle by remember { mutableStateOf("推荐歌单") }
 
-    // 评论区
-    var comments by remember { mutableStateOf<List<Comment>>(emptyList()) }
-    var commentsLoading by remember { mutableStateOf(false) }
-    var commentsError by remember { mutableStateOf<String?>(null) }
+    // 评论区：状态机在 CommentController，这里只留一个实例
+    val commentVm = remember { CommentController(repo, scope) { message = it } }
 
     // 歌词
     var lyric by remember { mutableStateOf<String?>(null) }
@@ -162,20 +112,8 @@ fun NcmApp(
     // 睡眠定时：0 表示关闭
     var sleepUntil by remember { mutableStateOf(0L) }
 
-    // 评论楼层（某条评论的回复）
-    var floor by remember { mutableStateOf<List<Comment>>(emptyList()) }
-    var floorParent by remember { mutableStateOf<Comment?>(null) }
-    var floorLoading by remember { mutableStateOf(false) }
-
-    // 搜索
-    var keyword by remember { mutableStateOf("") }
-    var searchSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
-    var searchPlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
-    var searchArtists by remember { mutableStateOf<List<Artist>>(emptyList()) }
-    var searchAlbums by remember { mutableStateOf<List<Album>>(emptyList()) }
-    var searchTab by remember { mutableStateOf(0) }
-    var searchLoading by remember { mutableStateOf(false) }
-    var searchError by remember { mutableStateOf<String?>(null) }
+    // 搜索 + 热榜：状态机在 SearchController
+    val searchVm = remember { SearchController(repo, scope) }
 
     var quality by remember { mutableStateOf(prefs.quality) }
 
@@ -250,51 +188,6 @@ fun NcmApp(
     }
 
     /** 加载「我的收藏」。uid 为空时先补一次 profile。 */
-    fun loadHot(force: Boolean = false) {
-        if (hotLoading) return
-        if (hotKeywords.isNotEmpty() && !force) return
-        hotLoading = true
-        scope.launch {
-            runCatching { repo.searchHot() }
-                .onSuccess { hotKeywords = it }
-                .onFailure { hotKeywords = emptyList() }
-            hotLoading = false
-        }
-    }
-
-    fun doSearch() {
-        if (keyword.isBlank()) return
-        searchLoading = true
-        searchError = null
-        val type = SearchType.ofTab(searchTab)
-        scope.launch {
-            runCatching { repo.searchType(keyword, type, 30) }
-                .onSuccess { result ->
-                    searchSongs = result.songs
-                    searchPlaylists = result.playlists
-                    searchArtists = result.artists
-                    searchAlbums = result.albums
-                    // 分类接口偶尔对单曲返回空，退回旧搜索接口再试一次
-                    if (type == SearchType.SONG && searchSongs.isEmpty()) {
-                        searchSongs = runCatching { repo.search(keyword) }.getOrDefault(emptyList())
-                    }
-                }
-                .onFailure { error ->
-                    if (type == SearchType.SONG) {
-                        val fallback = runCatching { repo.search(keyword) }.getOrDefault(emptyList())
-                        if (fallback.isNotEmpty()) {
-                            searchSongs = fallback
-                        } else {
-                            searchError = error.message ?: "搜索失败"
-                        }
-                    } else {
-                        searchError = error.message ?: "搜索失败"
-                    }
-                }
-            searchLoading = false
-        }
-    }
-
     /** 打开最近播放（本机记录） */
     fun openRecent() {
         val list = prefs.recentList().mapNotNull { item ->
@@ -507,11 +400,7 @@ fun NcmApp(
         lyricTrans = null
         lyricHasTranslation = false
         lyricLoading = true
-        comments = emptyList()
-        commentsError = null
-        commentsLoading = true
-        floorParent = null
-        floor = emptyList()
+        commentVm.load(songId)
         scope.launch {
             runCatching { repo.lyric(songId) }
                 .onSuccess { result ->
@@ -525,100 +414,7 @@ fun NcmApp(
                 }
             lyricLoading = false
         }
-        scope.launch {
-            runCatching { repo.comments(songId, 0, 40) }
-                .onSuccess { comments = it }
-                .onFailure { commentsError = it.message ?: "评论加载失败" }
-            commentsLoading = false
-        }
     }
-
-    val commentActions = CommentActions(
-        onLike = { target, like ->
-            val song = playerState.current
-            if (song == null) {
-                toast("还没有播放中的歌曲")
-            } else {
-                scope.launch {
-                    runCatching { repo.commentLike(song.id, target.id, like) }
-                        .onSuccess {
-                            comments = comments.map { c ->
-                                if (c.id == target.id) {
-                                    c.copy(
-                                        liked = like,
-                                        likedCount = (c.likedCount + if (like) 1 else -1).coerceAtLeast(0),
-                                    )
-                                } else {
-                                    c
-                                }
-                            }
-                            toast(if (like) "已点赞" else "已取消赞")
-                        }
-                        .onFailure { toast(it.message ?: "操作失败") }
-                }
-            }
-        },
-        onSend = { text ->
-            val song = playerState.current
-            if (song == null) {
-                toast("还没有播放中的歌曲")
-            } else {
-                scope.launch {
-                    runCatching { repo.commentAdd(song.id, text) }
-                        .onSuccess {
-                            toast("评论已发送")
-                            runCatching { repo.comments(song.id, 0, 40) }.onSuccess { comments = it }
-                        }
-                        .onFailure { toast(it.message ?: "发送失败") }
-                }
-            }
-        },
-        onReply = { target, text ->
-            val song = playerState.current
-            if (song == null) {
-                toast("还没有播放中的歌曲")
-            } else {
-                scope.launch {
-                    runCatching { repo.commentReply(song.id, target.id, text) }
-                        .onSuccess { toast("回复已发送") }
-                        .onFailure { toast(it.message ?: "回复失败") }
-                }
-            }
-        },
-        onLoadFloor = { target ->
-            val song = playerState.current
-            if (song != null) {
-                floorParent = target
-                floor = emptyList()
-                floorLoading = true
-                scope.launch {
-                    runCatching { repo.commentFloor(song.id, target.id) }
-                        .onSuccess { floor = it }
-                        .onFailure { toast(it.message ?: "回复加载失败") }
-                    floorLoading = false
-                }
-            }
-        },
-        onCloseFloor = {
-            floorParent = null
-            floor = emptyList()
-        },
-        onDelete = { target ->
-            val song = playerState.current
-            if (song == null) {
-                toast("还没有播放中的歌曲")
-            } else {
-                scope.launch {
-                    runCatching { repo.commentDelete(song.id, target.id) }
-                        .onSuccess {
-                            comments = comments.filterNot { it.id == target.id }
-                            toast("已删除")
-                        }
-                        .onFailure { toast(it.message ?: "删除失败") }
-                }
-            }
-        },
-    )
 
     @Composable
     fun renderScreen() {
@@ -661,32 +457,24 @@ fun NcmApp(
             )
 
             Screen.Search -> {
-                LaunchedEffect(Unit) { loadHot() }
+                LaunchedEffect(Unit) { searchVm.loadHot() }
                 SearchScreen(
-                    keyword = keyword,
-                    onKeywordChange = { keyword = it },
-                    loading = searchLoading,
-                    songs = searchSongs,
-                    playlists = searchPlaylists,
-                    artists = searchArtists,
-                    albums = searchAlbums,
-                    error = searchError,
+                    keyword = searchVm.keyword,
+                    onKeywordChange = { searchVm.keyword = it },
+                    loading = searchVm.loading,
+                    songs = searchVm.songs,
+                    playlists = searchVm.playlists,
+                    artists = searchVm.artists,
+                    albums = searchVm.albums,
+                    error = searchVm.error,
                     currentSongId = playerState.current?.id,
-                    tab = searchTab,
-                    onTabChange = { tab ->
-                        if (tab != searchTab) {
-                            searchTab = tab
-                            doSearch()
-                        }
-                    },
-                    hot = hotKeywords,
-                    hotLoading = hotLoading,
-                    onHotClick = { word ->
-                        keyword = word
-                        doSearch()
-                    },
-                    onSearch = { doSearch() },
-                    onPlay = { song -> playSong(song, searchSongs) },
+                    tab = searchVm.tab,
+                    onTabChange = { tab -> searchVm.selectTab(tab) },
+                    hot = searchVm.hotKeywords,
+                    hotLoading = searchVm.hotLoading,
+                    onHotClick = { word -> searchVm.useHotWord(word) },
+                    onSearch = { searchVm.search() },
+                    onPlay = { song -> playSong(song, searchVm.songs) },
                     onOpenPlaylist = { playlist ->
                         loadSongs(playlist.name, playlist.id) { repo.playlistDetail(playlist.id).second }
                     },
@@ -828,14 +616,14 @@ fun NcmApp(
                     lyricTrans = lyricTrans,
                     lyricHasTranslation = lyricHasTranslation,
                     lyricLoading = lyricLoading,
-                    comments = comments,
-                    commentsLoading = commentsLoading,
-                    commentsError = commentsError,
-                    floor = floor,
-                    floorParent = floorParent,
-                    floorLoading = floorLoading,
+                    comments = commentVm.list,
+                    commentsLoading = commentVm.loading,
+                    commentsError = commentVm.error,
+                    floor = commentVm.floor,
+                    floorParent = commentVm.floorParent,
+                    floorLoading = commentVm.floorLoading,
                     myUid = prefs.uid.toLongOrNull() ?: 0L,
-                    actions = commentActions,
+                    actions = commentVm.actions(),
                     onBack = { nav.pop() },
                     onToggle = { PlayerHolder.toggle() },
                     onNext = { PlayerHolder.next() },
@@ -859,7 +647,7 @@ fun NcmApp(
                         toast("播放模式：${mode.label}")
                     },
                     onReloadComments = {
-                        playerState.current?.let { loadNowPlaying(it.id) }
+                        playerState.current?.let { commentVm.load(it.id) }
                     },
                     onOpenActions = { actionSong = playerState.current },
                     onHeartMode = { playerState.current?.let { startHeartMode(it) } },

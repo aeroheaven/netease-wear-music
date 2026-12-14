@@ -42,6 +42,7 @@ fun SongListScreen(
                         playing = song.id == currentSongId,
                         onClick = { onPlay(song) },
                         onLongClick = { onLongPress(song) },
+                        onMoreClick = { onLongPress(song)},
                     )
                 }
             }

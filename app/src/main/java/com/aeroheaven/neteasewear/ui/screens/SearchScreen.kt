@@ -167,6 +167,7 @@ fun SearchScreen(
                             playing = song.id == currentSongId,
                             onClick = { onPlay(song) },
                             onLongClick = { onLongPressSong(song) },
+                            onMoreClick = { onLongPressSong(song)},
                         )
                     }
 

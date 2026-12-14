@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.sp
 import com.aeroheaven.neteasewear.data.Song
 import com.aeroheaven.neteasewear.ui.Accent
 import com.aeroheaven.neteasewear.ui.components.Muted
+import com.aeroheaven.neteasewear.ui.components.RemoteImage
+import androidx.compose.foundation.layout.Row
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -62,20 +64,31 @@ fun SongActionSheet(
             onClick = {},
         ) {
             Column {
-                Text(
-                    text = song.name,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${song.artist} · ${song.album}",
-                    fontSize = 10.sp,
-                    color = Muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 1.dp),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RemoteImage(
+                        url = song.cover.takeIf { it.isNotBlank() },
+                        modifier = Modifier.size(34.dp),
+                        corner = 8.dp,
+                        requestPx = 160,
+                        placeholder = 14.dp,
+                    )
+                    Column(modifier = Modifier.weight(1f).padding(start = 7.dp)) {
+                        Text(
+                            text = song.name,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${song.artist} · ${song.album}",
+                            fontSize = 10.sp,
+                            color = Muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 1.dp),
+                        )
+                    }
+                }
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),

@@ -148,7 +148,7 @@ object PlayerHolder {
         val playable = songs.filter { urls[it.id] != null }
         if (playable.isEmpty()) {
             _state.value = _state.value.copy(error = "没有可播放的歌曲（可能都是 VIP 专享）")
-            return
+            return false
         }
         var index = playable.indexOfFirst { it.id == startId }
         if (index < 0) index = 0
