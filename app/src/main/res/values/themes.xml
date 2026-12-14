@@ -1,10 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.NcmWear" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+    <!--
+      只用一套暗色主题，不跟随系统日间/夜间：
+      · 父主题选 Material（暗色），不用 DeviceDefault/DayNight
+      · forceDarkAllowed=false：禁止系统在「强制深色」时二次改写
+      · windowLight*Bar=false：状态栏/导航栏图标保持浅色
+      · 背景固定纯黑，避免切换主题时闪白
+    -->
+    <style name="Theme.NcmWear" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:colorBackground">@android:color/black</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
     </style>
 </resources>

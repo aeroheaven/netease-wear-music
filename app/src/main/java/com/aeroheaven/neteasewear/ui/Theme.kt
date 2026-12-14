@@ -22,6 +22,9 @@ import top.yukonga.miuix.kmp.theme.darkColorScheme
 /** 主题色 */
 val Accent = Color(0xFF4C9EFF)
 
+/** 次要强调色：评论用户名、@ 提及等需要一点辨识度的地方 */
+val AccentSoft = Color(0xFF7FB6FF)
+
 /** 卡片 / 容器底色（纯黑底，省电） */
 val SurfaceLow = Color(0xFF131316)
 
@@ -73,16 +76,51 @@ fun NcmTheme(
     val scaled = remember(base, scale) { Density(base.density * scale, base.fontScale) }
 
     val colors = remember {
+        // 单一暗色主题：黑底白字。
+        //
+        // 这里必须把 on* 系列全部显式写掉。Miuix 暗色默认值里有几个是深灰：
+        //   onSurfaceContainerHigh = #666666, onSecondaryContainer = #7C7C7C,
+        //   onSurfaceContainerVariant = #737373
+        // 配我们这种近黑容器（#1C1C21）就是「字莫名其妙看不见」。
         darkColorScheme(
             primary = Accent,
-            primaryVariant = Accent,
+            onPrimary = Color(0xFF07121E),
+            primaryVariant = Color(0xFF3C86DE),
+            onPrimaryVariant = Color.White,
+            primaryContainer = Color(0xFF1B5FA8),
+            onPrimaryContainer = Color.White,
+            secondary = Color(0xFF3A3A40),
+            onSecondary = Color.White,
+            secondaryVariant = Color(0xFF2C2C32),
+            onSecondaryVariant = Color(0xFFEDEDF0),
+            secondaryContainer = Color(0xFF1E1E22),
+            onSecondaryContainer = Color(0xFFEDEDF0),
+            secondaryContainerVariant = Color(0xFF2A2A2F),
+            onSecondaryContainerVariant = Color(0xFFDCDCE2),
+            tertiaryContainer = Color(0xFF1B2A38),
+            onTertiaryContainer = Color(0xFF9CC7FF),
             background = Color.Black,
-            onBackground = Color(0xFFF2F2F4),
+            onBackground = Color.White,
+            onBackgroundVariant = Color(0xFFB9B9C0),
             surface = Color.Black,
-            onSurface = Color(0xFFF2F2F4),
+            onSurface = Color.White,
+            surfaceVariant = SurfaceLow,
+            onSurfaceSecondary = Color(0xFFE4E4E8),
+            onSurfaceVariantSummary = Color(0xFFADADB4),
+            onSurfaceVariantActions = Color(0xFF9C9CA4),
             surfaceContainer = SurfaceLow,
-            surfaceContainerHigh = Color(0xFF1C1C20),
+            onSurfaceContainer = Color.White,
+            surfaceContainerVariant = Color(0xFF23232A),
+            onSurfaceContainerVariant = Color(0xFFC8C8CF),
+            surfaceContainerHigh = Color(0xFF1C1C21),
+            onSurfaceContainerHigh = Color(0xFFEDEDF0),
             surfaceContainerHighest = Color(0xFF26262B),
+            onSurfaceContainerHighest = Color.White,
+            disabledOnSurface = Color(0xFF7A7A82),
+            outline = Color(0xFF3A3A42),
+            dividerLine = Color(0xFF2E2E36),
+            error = Color(0xFFFF6B6B),
+            onError = Color(0xFF1A0505),
         )
     }
     val styles = remember { watchTextStyles() }

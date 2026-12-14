@@ -54,8 +54,8 @@ import com.aeroheaven.neteasewear.ui.SurfaceLow
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** 手表上一行文字 / 说明的次要色 */
-val Muted = Color(0xFF8A8A8E)
+/** 次要文字色：黑底上仍能看清的灰（#9A9AA2 对纯黑约 6.7:1） */
+val Muted = Color(0xFF9A9AA2)
 
 private val imageCache = object : LruCache<String, ImageBitmap>(16) {}
 

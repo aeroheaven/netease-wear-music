@@ -2,6 +2,16 @@
 
 UI 用 Miuix，协议与加密在 Rust 层（`libncm_core.so`），全部由 GitHub Actions 自动构建发布。
 
+## v1.5.3 单一暗色主题 / 修文字看不见
+
+- **不再跟随系统日间夜间**：主题父类从 `Theme.DeviceDefault` 改为 `Theme.Material.NoActionBar`，
+  并关闭 `forceDarkAllowed`，只保留一套暗色
+- **修「文字莫名其妙消失」**：Miuix 暗色默认值里 `onSurfaceContainerHigh = #666666`、
+  `onSecondaryContainer = #7C7C7C`、`onSurfaceContainerVariant = #737373`，
+  配近黑容器等于深灰压深灰。现在把 `on*` 全部显式设为白色系
+- 正文统一黑底白字；次要说明文字用 `#9A9AA2`（对纯黑约 6.7:1）
+- 评论区用户名用淡蓝 `#7FB6FF` 区分，正文纯白
+
 ## v1.5.2 使用协议（启动需同意）
 
 - 新增 [TERMS.md](TERMS.md) 完整使用协议与免责声明
@@ -62,3 +72,4 @@ SHA256 51:F8:B4:0C:11:A8:3D:B8:D7:25:A2:AA:70:87:AA:69:CE:99:48:33:79:68:F3:F2:9
 | v1.5.0 | 播放页三段滑动、大按钮、歌词可点、评论互动 |
 | v1.5.1 | 评论点赞改为可取消的开关 |
 | v1.5.2 | 新增使用协议，启动需同意 |
+| v1.5.3 | 单一暗色主题 + 修文字对比度（看不见字）|

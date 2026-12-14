@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.aeroheaven.neteasewear.data.Comment
 import com.aeroheaven.neteasewear.player.PlayerHolder
 import com.aeroheaven.neteasewear.ui.Accent
+import com.aeroheaven.neteasewear.ui.AccentSoft
 import com.aeroheaven.neteasewear.ui.LocalEdgeInset
 import com.aeroheaven.neteasewear.ui.components.EmptyBox
 import com.aeroheaven.neteasewear.ui.components.Muted
@@ -578,7 +579,8 @@ private fun CommentRow(comment: Comment, small: Boolean = false, onClick: (Comme
                 Text(
                     text = comment.nickname,
                     fontSize = 10.sp,
-                    color = Muted,
+                    // 用户名用淡蓝，和正文的白字区分开
+                    color = AccentSoft,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -615,6 +617,7 @@ private fun CommentRow(comment: Comment, small: Boolean = false, onClick: (Comme
             Text(
                 text = comment.content,
                 fontSize = if (small) 11.sp else 12.sp,
+                color = Color.White,
                 maxLines = if (small) 3 else 4,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 1.dp),
