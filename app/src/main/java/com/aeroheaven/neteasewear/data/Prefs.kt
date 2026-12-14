@@ -29,10 +29,24 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_AVATAR, "").orEmpty()
         set(value) = sp.edit { putString(KEY_AVATAR, value) }
 
-    /** 界面整体比例（0.7 ~ 1.3），用户手动调，用来适配不同表盘尺寸和视力 */
+    /** 界面整体比例（0.8 ~ 1.8），用户手动调，用来适配不同表盘尺寸和视力 */
     var uiScale: Float
         get() = sp.getFloat(KEY_UI_SCALE, 1.0f).coerceIn(0.8f, 1.8f)
         set(value) = sp.edit { putFloat(KEY_UI_SCALE, value.coerceIn(0.8f, 1.8f)) }
+
+    /**
+     * 是否按屏幕宽度自动等比放大。
+     *
+     * 华强北方屏表常把 360px 面板报成 160dpi，关掉这个会缩在屏幕中间。
+     */
+    var autoFit: Boolean
+        get() = sp.getBoolean(KEY_AUTO_FIT, true)
+        set(value) = sp.edit { putBoolean(KEY_AUTO_FIT, value) }
+
+    /** 边缘留白（dp），给四角 R 角让位，0 ~ 24 */
+    var edgeInset: Float
+        get() = sp.getFloat(KEY_EDGE, 8f).coerceIn(0f, 24f)
+        set(value) = sp.edit { putFloat(KEY_EDGE, value.coerceIn(0f, 24f)) }
 
     fun clear() = sp.edit { clear() }
 
@@ -43,6 +57,8 @@ class Prefs(context: Context) {
         private const val KEY_NICKNAME = "nickname"
         private const val KEY_AVATAR = "avatar"
         private const val KEY_UI_SCALE = "ui_scale"
+        private const val KEY_AUTO_FIT = "auto_fit"
+        private const val KEY_EDGE = "edge_inset"
 
         val QUALITY_LABELS: Map<String, String> = linkedMapOf(
             "standard" to "标准 128k",

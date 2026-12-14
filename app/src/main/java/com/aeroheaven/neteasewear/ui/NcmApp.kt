@@ -97,6 +97,13 @@ fun NcmApp(
     prefs: Prefs,
     uiScale: Float = 1f,
     onUiScaleChange: (Float) -> Unit = {},
+    autoFit: Boolean = true,
+    onAutoFitChange: (Boolean) -> Unit = {},
+    edgeInset: Float = 8f,
+    onEdgeInsetChange: (Float) -> Unit = {},
+    effectiveScale: Float = 1f,
+    screenWidthDp: Int = 0,
+    screenHeightDp: Int = 0,
 ) {
     val scope = rememberCoroutineScope()
     val nav = remember { Nav() }
@@ -295,12 +302,19 @@ fun NcmApp(
                 avatar = prefs.avatar,
                 quality = quality,
                 uiScale = uiScale,
+                autoFit = autoFit,
+                edgeInset = edgeInset,
+                effectiveScale = effectiveScale,
+                screenWidthDp = screenWidthDp,
+                screenHeightDp = screenHeightDp,
                 onQualityChange = {
                     quality = it
                     prefs.quality = it
                     toast("音质已切换为 ${Prefs.QUALITY_LABELS[it] ?: it}")
                 },
                 onUiScaleChange = onUiScaleChange,
+                onAutoFitChange = onAutoFitChange,
+                onEdgeInsetChange = onEdgeInsetChange,
                 onLogout = {
                     scope.launch {
                         repo.logout()

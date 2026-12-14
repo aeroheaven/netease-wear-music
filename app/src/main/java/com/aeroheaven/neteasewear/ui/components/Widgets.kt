@@ -47,6 +47,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import com.aeroheaven.neteasewear.data.Song
 import com.aeroheaven.neteasewear.ui.Accent
+import com.aeroheaven.neteasewear.ui.LocalEdgeInset
 import com.aeroheaven.neteasewear.ui.SurfaceLow
 import java.net.URL
 
@@ -116,11 +117,13 @@ fun WatchScreen(
     trailing: @Composable (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val edge = LocalEdgeInset.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .padding(horizontal = 10.dp),
+            // 四角 R 角会切掉贴边内容，横向按留白内缩，纵向给一半
+            .padding(horizontal = edge, vertical = edge * 0.5f),
     ) {
         if (title != null || onBack != null) {
             Row(

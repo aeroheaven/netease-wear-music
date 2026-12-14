@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aeroheaven.neteasewear.player.PlayerHolder
 import com.aeroheaven.neteasewear.ui.Accent
+import com.aeroheaven.neteasewear.ui.LocalEdgeInset
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -55,8 +56,9 @@ private val MainTab.icon: ImageVector
 
 @Composable
 fun BottomBar(current: MainTab, onSelect: (MainTab) -> Unit) {
+    val edge = LocalEdgeInset.current
     Row(
-        modifier = Modifier.fillMaxWidth().height(42.dp),
+        modifier = Modifier.fillMaxWidth().height(42.dp).padding(horizontal = edge),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -109,8 +111,12 @@ fun MiniPlayer(
                     .background(Accent),
             )
         }
+        val edge = LocalEdgeInset.current
         Row(
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 3.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpen)
+                .padding(horizontal = edge * 0.5f, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RemoteImage(url = song.cover, modifier = Modifier.size(28.dp), circle = true, requestPx = 200)
@@ -144,11 +150,12 @@ fun MiniPlayer(
 /** 顶部频道 tab（仿手机版「心动 / 推荐 / 音乐 …」，选中项加粗 + 下划线） */
 @Composable
 fun TopTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val edge = LocalEdgeInset.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 2.dp),
+            .padding(horizontal = edge * 0.3f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEachIndexed { index, title ->

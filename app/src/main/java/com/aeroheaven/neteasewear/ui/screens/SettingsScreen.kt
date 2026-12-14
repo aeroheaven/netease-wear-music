@@ -1,6 +1,7 @@
 package com.aeroheaven.neteasewear.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,12 +15,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aeroheaven.neteasewear.data.Prefs
+import com.aeroheaven.neteasewear.ui.LocalScreenShape
+import com.aeroheaven.neteasewear.ui.ScreenShape
 import com.aeroheaven.neteasewear.ui.components.Muted
 import com.aeroheaven.neteasewear.ui.components.NavRow
 import com.aeroheaven.neteasewear.ui.components.RemoteImage
 import com.aeroheaven.neteasewear.ui.components.WatchScreen
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Delete
@@ -27,6 +31,12 @@ import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.Theme
 import top.yukonga.miuix.kmp.icon.extended.VolumeUp
 
+/**
+ * 「我的」页。
+ *
+ * 显示相关的三项都放这里，因为不同手表差得太远：
+ * 圆屏 / 方屏、R 角大小、面板密度报得准不准，只能让用户自己拧。
+ */
 @Composable
 fun SettingsScreen(
     nickname: String,
@@ -34,11 +44,20 @@ fun SettingsScreen(
     avatar: String,
     quality: String,
     uiScale: Float,
+    autoFit: Boolean,
+    edgeInset: Float,
+    effectiveScale: Float,
+    screenWidthDp: Int,
+    screenHeightDp: Int,
     onQualityChange: (String) -> Unit,
     onUiScaleChange: (Float) -> Unit,
+    onAutoFitChange: (Boolean) -> Unit,
+    onEdgeInsetChange: (Float) -> Unit,
     onLogout: () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
+    val shape = LocalScreenShape.current
+
     WatchScreen(title = "我的", onBack = onBack) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
@@ -52,8 +71,9 @@ fun SettingsScreen(
                     leading = {
                         RemoteImage(
                             url = avatar.takeIf { it.isNotBlank() },
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(28.dp),
                             circle = true,
+                            requestPx = 200,
                         )
                     },
                     onClick = {},
@@ -65,7 +85,7 @@ fun SettingsScreen(
                 NavRow(
                     title = "音质",
                     subtitle = label,
-                    leading = { Icon(MiuixIcons.VolumeUp, null, tint = Muted, modifier = Modifier.size(15.dp)) },
+                    leading = { Icon(MiuixIcons.VolumeUp, null, tint = Muted, modifier = Modifier.size(17.dp)) },
                     onClick = {
                         val keys = Prefs.QUALITY_LABELS.keys.toList()
                         val next = keys[(keys.indexOf(quality).takeIf { it >= 0 }?.plus(1) ?: 0) % keys.size]
@@ -74,44 +94,82 @@ fun SettingsScreen(
                 )
             }
 
-            // 界面比例：整体缩放 dp + sp，适配不同表盘尺寸和视力
+            // ---------------- 显示 ----------------
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(MiuixIcons.Theme, null, tint = Muted, modifier = Modifier.size(15.dp))
+                NavRow(
+                    title = "显示",
+                    subtitle = "屏幕 ${screenWidthDp}×${screenHeightDp}dp · " +
+                        (if (shape == ScreenShape.Round) "圆屏" else "方屏") +
+                        " · 比例 ${(effectiveScale * 100).toInt()}%",
+                    leading = { Icon(MiuixIcons.Theme, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    onClick = {},
+                )
+            }
+
+            item {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = "按屏宽自适应", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Switch(checked = autoFit, onCheckedChange = onAutoFitChange)
+                    }
                     Text(
-                        text = "界面比例",
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(start = 7.dp).weight(1f),
-                    )
-                    Text(
-                        text = "${(uiScale * 100).toInt()}%",
-                        fontSize = 12.sp,
+                        text = "方屏表常把面板密度报错，开着会自动等比放大",
+                        fontSize = 9.sp,
                         color = Muted,
-                        textAlign = TextAlign.End,
                     )
                 }
-                Slider(
-                    value = uiScale,
-                    onValueChange = onUiScaleChange,
-                    valueRange = 0.8f..1.8f,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                )
-                Text(
-                    text = "字太小就调大，界面溢出就调小",
-                    fontSize = 10.sp,
-                    color = Muted,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
-                )
+            }
+
+            item {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = "界面比例", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(
+                            text = "${(uiScale * 100).toInt()}%",
+                            fontSize = 11.sp,
+                            color = Muted,
+                            textAlign = TextAlign.End,
+                        )
+                    }
+                    Slider(
+                        value = uiScale,
+                        onValueChange = onUiScaleChange,
+                        valueRange = 0.8f..1.8f,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            item {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = "边缘留白", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(
+                            text = "${edgeInset.toInt()}dp",
+                            fontSize = 11.sp,
+                            color = Muted,
+                            textAlign = TextAlign.End,
+                        )
+                    }
+                    Slider(
+                        value = edgeInset,
+                        onValueChange = onEdgeInsetChange,
+                        valueRange = 0f..24f,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = "四角 R 角切掉内容就调大",
+                        fontSize = 9.sp,
+                        color = Muted,
+                    )
+                }
             }
 
             item {
                 NavRow(
                     title = "关于",
                     subtitle = "手表版 · Miuix UI + Rust 核心",
-                    leading = { Icon(MiuixIcons.Info, null, tint = Muted, modifier = Modifier.size(15.dp)) },
+                    leading = { Icon(MiuixIcons.Info, null, tint = Muted, modifier = Modifier.size(17.dp)) },
                     onClick = {},
                 )
             }
@@ -119,7 +177,7 @@ fun SettingsScreen(
             item {
                 NavRow(
                     title = "退出登录",
-                    leading = { Icon(MiuixIcons.Delete, null, tint = Muted, modifier = Modifier.size(15.dp)) },
+                    leading = { Icon(MiuixIcons.Delete, null, tint = Muted, modifier = Modifier.size(17.dp)) },
                     onClick = onLogout,
                 )
             }
@@ -127,7 +185,7 @@ fun SettingsScreen(
             item {
                 Text(
                     text = "仅供个人学习使用，接口来自网易云音乐官方，音乐版权归网易云音乐及版权方所有。",
-                    fontSize = 10.sp,
+                    fontSize = 9.sp,
                     color = Muted,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                 )

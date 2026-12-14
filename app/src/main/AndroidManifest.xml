@@ -8,10 +8,19 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- 仅手表 -->
+    <!-- 华强北的方屏表很多是「手机壳 + 表盘 Launcher」，不一定声明 watch feature，
+         required=false 才不会被判成不兼容 -->
     <uses-feature
         android:name="android.hardware.type.watch"
-        android:required="true" />
+        android:required="false" />
+
+    <!-- 这类面板密度经常报错，显式声明接受任意密度，避免系统做兼容缩放（会发虚） -->
+    <supports-screens
+        android:anyDensity="true"
+        android:largeScreens="true"
+        android:normalScreens="true"
+        android:smallScreens="true"
+        android:xlargeScreens="true" />
 
     <application
         android:allowBackup="true"

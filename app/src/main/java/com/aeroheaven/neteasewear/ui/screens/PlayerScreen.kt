@@ -29,6 +29,7 @@ import com.aeroheaven.neteasewear.ui.components.EmptyBox
 import com.aeroheaven.neteasewear.ui.components.Muted
 import com.aeroheaven.neteasewear.ui.components.RemoteImage
 import com.aeroheaven.neteasewear.ui.components.formatDuration
+import com.aeroheaven.neteasewear.ui.LocalEdgeInset
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Slider
@@ -72,8 +73,9 @@ fun PlayerScreen(
             val progress = if (dragging) dragValue else (state.positionMs.toFloat() / duration)
             val position = if (dragging) (dragValue * duration).toLong() else state.positionMs
 
+            val edge = LocalEdgeInset.current
             Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = edge + 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(Modifier.height(6.dp))
@@ -170,8 +172,8 @@ fun PlayerScreen(
         IconButton(
             onClick = onBack,
             modifier = Modifier.align(Alignment.TopStart),
-            minWidth = 32.dp,
-            minHeight = 32.dp,
+            minWidth = 34.dp,
+            minHeight = 34.dp,
         ) {
             Icon(
                 imageVector = MiuixIcons.ChevronBackward,

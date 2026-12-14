@@ -10,12 +10,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.aeroheaven.neteasewear.data.NcmRepository
 import com.aeroheaven.neteasewear.data.Prefs
 import com.aeroheaven.neteasewear.player.PlayerHolder
 import com.aeroheaven.neteasewear.ui.NcmApp
 import com.aeroheaven.neteasewear.ui.NcmTheme
+import com.aeroheaven.neteasewear.ui.fitScale
 
 class MainActivity : ComponentActivity() {
 
@@ -38,7 +41,15 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var uiScale by remember { mutableStateOf(prefs.uiScale) }
-            NcmTheme(scale = uiScale) {
+            var autoFit by remember { mutableStateOf(prefs.autoFit) }
+            var edgeInset by remember { mutableStateOf(prefs.edgeInset) }
+
+            val config = LocalConfiguration.current
+            // 按屏幕短边等比放大：华强北 360×360 报 160dpi 的表，
+            // 不做这一步界面会缩在屏幕中间
+            val fit = fitScale(config.screenWidthDp, config.screenHeightDp, autoFit)
+
+            NcmTheme(scale = uiScale * fit, edgeInset = edgeInset.dp) {
                 NcmApp(
                     repo = repository,
                     prefs = prefs,
@@ -47,15 +58,21 @@ class MainActivity : ComponentActivity() {
                         uiScale = it
                         prefs.uiScale = it
                     },
+                    autoFit = autoFit,
+                    onAutoFitChange = {
+                        autoFit = it
+                        prefs.autoFit = it
+                    },
+                    edgeInset = edgeInset,
+                    onEdgeInsetChange = {
+                        edgeInset = it
+                        prefs.edgeInset = it
+                    },
+                    effectiveScale = uiScale * fit,
+                    screenWidthDp = config.screenWidthDp,
+                    screenHeightDp = config.screenHeightDp,
                 )
             }
-        }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        if (isFinishing) {
-            // Activity 真正结束时不主动断开：播放由前台服务接管
         }
     }
 
