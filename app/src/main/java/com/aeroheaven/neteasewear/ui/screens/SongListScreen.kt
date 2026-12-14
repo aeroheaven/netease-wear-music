@@ -1,12 +1,20 @@
 package com.aeroheaven.neteasewear.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.aeroheaven.neteasewear.data.Song
 import com.aeroheaven.neteasewear.ui.components.EmptyBox
@@ -24,26 +32,53 @@ fun SongListScreen(
     onBack: () -> Unit,
     onPlay: (Song) -> Unit,
     onLongPress: (Song) -> Unit = {},
+    /** 「播放全部」：从第一首开始放整个列表 */
+    onPlayAll: () -> Unit = {},
+    /** 正在播放的那首在本列表里的位置，用来显示「继续播放」还是「播放全部」 */
+    playingHere: Boolean = false,
 ) {
     WatchScreen(title = title, onBack = onBack) {
         when {
             loading -> LoadingBox()
             error != null -> EmptyBox(text = error)
             songs.isEmpty() -> EmptyBox(text = "这里还没有歌")
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                contentPadding = PaddingValues(vertical = 2.dp),
-            ) {
-                itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-                    SongRow(
-                        index = index,
-                        song = song,
-                        playing = song.id == currentSongId,
-                        onClick = { onPlay(song) },
-                        onLongClick = { onLongPress(song) },
-                        onMoreClick = { onLongPress(song)},
+            else -> Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (playingHere) "继续播放本列表" else "播放全部",
+                        fontSize = 11.sp,
+                        color = Accent,
+                        modifier = Modifier
+                            .clickable(onClick = onPlayAll)
+                            .background(Color(0xFF1C1C21), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
                     )
+                    Text(
+                        text = "共 ${songs.size} 首 · 长按或点 ⋯ 看更多",
+                        fontSize = 9.sp,
+                        color = Muted,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 8.dp),
+                ) {
+                    itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                        SongRow(
+                            index = index,
+                            song = song,
+                            playing = song.id == currentSongId,
+                            onClick = { onPlay(song) },
+                            onLongClick = { onLongPress(song) },
+                            onMoreClick = { onLongPress(song) },
+                        )
+                    }
                 }
             }
         }

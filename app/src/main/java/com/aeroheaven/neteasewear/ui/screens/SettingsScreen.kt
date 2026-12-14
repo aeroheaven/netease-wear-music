@@ -26,6 +26,12 @@ import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Recent
+import top.yukonga.miuix.kmp.icon.extended.Playlist
+import top.yukonga.miuix.kmp.icon.extended.Notes
+import top.yukonga.miuix.kmp.icon.extended.CloudFill
+import top.yukonga.miuix.kmp.icon.extended.Close
+import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Info
@@ -61,6 +67,8 @@ fun SettingsScreen(
     onOpenTerms: () -> Unit,
     onOpenCloud: () -> Unit,
     onOpenRecent: () -> Unit,
+    /** 清掉封面缓存，图片加载不出来时自救 */
+    onClearCache: () -> Unit = {},
     playMode: String,
     onCyclePlayMode: () -> Unit,
     sleepRemainingMin: Int,
@@ -96,7 +104,7 @@ fun SettingsScreen(
                 NavRow(
                     title = "我的云盘",
                     subtitle = "自己上传的歌，可直接播放",
-                    leading = { Icon(MiuixIcons.Favorites, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    leading = { Icon(MiuixIcons.CloudFill, null, tint = Muted, modifier = Modifier.size(17.dp)) },
                     onClick = onOpenCloud,
                 )
             }
@@ -105,7 +113,7 @@ fun SettingsScreen(
                 NavRow(
                     title = "最近播放",
                     subtitle = "本机记录，最多 50 首",
-                    leading = { Icon(MiuixIcons.Theme, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    leading = { Icon(MiuixIcons.Recent, null, tint = Muted, modifier = Modifier.size(17.dp)) },
                     onClick = onOpenRecent,
                 )
             }
@@ -114,7 +122,7 @@ fun SettingsScreen(
                 NavRow(
                     title = "我的收藏",
                     subtitle = "我创建和收藏的歌单",
-                    leading = { Icon(MiuixIcons.Favorites, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    leading = { Icon(MiuixIcons.Playlist, null, tint = Muted, modifier = Modifier.size(17.dp)) },
                     onClick = onOpenMyPlaylists,
                 )
             }
@@ -210,6 +218,15 @@ fun SettingsScreen(
 
             item {
                 NavRow(
+                    title = "重载封面",
+                    subtitle = "清掉图片内存缓存，封面显示异常时点一下",
+                    leading = { Icon(MiuixIcons.Refresh, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    onClick = onClearCache,
+                )
+            }
+
+            item {
+                NavRow(
                     title = "播放模式",
                     subtitle = playMode,
                     leading = { Icon(MiuixIcons.Play, null, tint = Muted, modifier = Modifier.size(17.dp)) },
@@ -230,7 +247,7 @@ fun SettingsScreen(
                 NavRow(
                     title = "使用协议",
                     subtitle = "AI 生成 · 个人自用 · 无任何担保",
-                    leading = { Icon(MiuixIcons.Info, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    leading = { Icon(MiuixIcons.Notes, null, tint = Muted, modifier = Modifier.size(17.dp)) },
                     onClick = onOpenTerms,
                 )
             }
@@ -247,7 +264,7 @@ fun SettingsScreen(
             item {
                 NavRow(
                     title = "退出登录",
-                    leading = { Icon(MiuixIcons.Delete, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    leading = { Icon(MiuixIcons.Close, null, tint = Muted, modifier = Modifier.size(17.dp)) },
                     onClick = onLogout,
                 )
             }

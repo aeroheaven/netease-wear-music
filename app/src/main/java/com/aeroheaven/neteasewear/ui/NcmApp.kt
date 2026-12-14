@@ -507,6 +507,10 @@ fun NcmApp(
                 onOpenTerms = { showingTerms = true },
                 onOpenCloud = { loadSongs("我的云盘") { repo.cloudSongs() } },
                 onOpenRecent = { openRecent() },
+                onClearCache = {
+                    com.aeroheaven.neteasewear.ui.components.clearImageCache()
+                    toast("封面缓存已清空，列表会重新拉图")
+                },
                 playMode = playerState.playMode.label,
                 onCyclePlayMode = {
                     val mode = PlayerHolder.cyclePlayMode()
@@ -582,6 +586,8 @@ fun NcmApp(
                 onBack = { nav.pop() },
                 onPlay = { song -> playSong(song, songs) },
                 onLongPress = { song -> actionSong = song },
+                onPlayAll = { songs.firstOrNull()?.let { playSong(it, songs) } },
+                playingHere = songs.any { it.id == playerState.current?.id },
             )
 
             // 播放队列：点击直接跳到队列内对应位置，不重新解析地址
@@ -600,6 +606,8 @@ fun NcmApp(
                     }
                 },
                 onLongPress = { song -> actionSong = song },
+                onPlayAll = { PlayerHolder.playAt(0) },
+                playingHere = playerState.queue.isNotEmpty(),
             )
 
             Screen.Player -> {

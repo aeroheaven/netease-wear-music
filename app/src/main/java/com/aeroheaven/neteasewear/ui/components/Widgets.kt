@@ -82,6 +82,13 @@ private val imageCache = object : LruCache<String, ImageBitmap>(IMAGE_CACHE_BYTE
  * 手表是 320~450dpi，78dp 的封面要 350px 以上才不糊。
  * 网易云的 `param` 参数可以直接让服务端给合适尺寸，比本地放大清楚得多。
  */
+/** 清空封面内存缓存（设置页的「重载封面」入口，图裂时用得上） */
+fun clearImageCache() {
+    imageCache.evictAll()
+    failedAt.clear()
+    inFlight.clear()
+}
+
 /**
  * 正在下载中的地址 -> Deferred。
  *
