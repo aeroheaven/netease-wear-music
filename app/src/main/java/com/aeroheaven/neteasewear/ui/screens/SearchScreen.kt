@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -15,14 +16,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aeroheaven.neteasewear.data.Album
+import com.aeroheaven.neteasewear.data.Artist
+import com.aeroheaven.neteasewear.data.Playlist
 import com.aeroheaven.neteasewear.data.Song
 import com.aeroheaven.neteasewear.ui.Accent
 import com.aeroheaven.neteasewear.ui.components.EmptyBox
 import com.aeroheaven.neteasewear.ui.components.LoadingBox
 import com.aeroheaven.neteasewear.ui.components.Muted
 import com.aeroheaven.neteasewear.ui.components.SongRow
+import com.aeroheaven.neteasewear.ui.components.TopTabs
 import com.aeroheaven.neteasewear.ui.components.WatchScreen
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -31,14 +37,36 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Search
 
+/** 搜索类型：与网易云 cloudsearch 的 type 对应 */
+object SearchType {
+    const val SONG = 1
+    const val PLAYLIST = 1000
+    const val ARTIST = 100
+    const val ALBUM = 10
+
+    val tabs = listOf("单曲", "歌单", "歌手", "专辑")
+    fun ofTab(index: Int): Int = when (index) {
+        1 -> PLAYLIST
+        2 -> ARTIST
+        3 -> ALBUM
+        else -> SONG
+    }
+}
+
 @Composable
 fun SearchScreen(
     keyword: String,
     onKeywordChange: (String) -> Unit,
     loading: Boolean,
-    results: List<Song>,
+    songs: List<Song>,
+    playlists: List<Playlist>,
+    artists: List<Artist>,
+    albums: List<Album>,
     error: String?,
     currentSongId: Long?,
+    /** 0 单曲 / 1 歌单 / 2 歌手 / 3 专辑 */
+    tab: Int = 0,
+    onTabChange: (Int) -> Unit = {},
     /** 搜索热榜关键词 */
     hot: List<String> = emptyList(),
     hotLoading: Boolean = false,
@@ -46,7 +74,12 @@ fun SearchScreen(
     onBack: (() -> Unit)? = null,
     onSearch: () -> Unit,
     onPlay: (Song) -> Unit,
+    onOpenPlaylist: (Playlist) -> Unit = {},
+    onOpenArtist: (Artist) -> Unit = {},
+    onOpenAlbum: (Album) -> Unit = {},
 ) {
+    val empty = songs.isEmpty() && playlists.isEmpty() && artists.isEmpty() && albums.isEmpty()
+
     WatchScreen(title = "搜索", onBack = onBack) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -55,7 +88,7 @@ fun SearchScreen(
             TextField(
                 value = keyword,
                 onValueChange = onKeywordChange,
-                label = "歌曲名 / 歌手",
+                label = "歌曲名 / 歌手 / 专辑",
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
@@ -76,10 +109,16 @@ fun SearchScreen(
             }
         }
 
+        // 有结果时才显示分类页签，空态让位给热搜
+        if (!empty || loading) {
+            TopTabs(tabs = SearchType.tabs, selected = tab, onSelect = onTabChange)
+        }
+
         when {
             loading -> LoadingBox()
             error != null -> EmptyBox(text = error)
-            results.isEmpty() && (hot.isNotEmpty() || hotLoading) -> LazyColumn(
+
+            empty && (hot.isNotEmpty() || hotLoading) -> LazyColumn(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 8.dp),
@@ -110,21 +149,67 @@ fun SearchScreen(
                     }
                 }
             }
-            results.isEmpty() -> EmptyBox(text = "输入关键词后回车搜索")
+
+            empty -> EmptyBox(text = "输入关键词后回车搜索")
+
             else -> LazyColumn(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
-                itemsIndexed(results, key = { _, song -> song.id }) { index, song ->
-                    SongRow(
-                        index = index,
-                        song = song,
-                        playing = song.id == currentSongId,
-                        onClick = { onPlay(song) },
-                    )
+                when (tab) {
+                    0 -> itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                        SongRow(
+                            index = index,
+                            song = song,
+                            playing = song.id == currentSongId,
+                            onClick = { onPlay(song) },
+                        )
+                    }
+
+                    1 -> items(playlists, key = { "pl-${it.id}" }) { playlist ->
+                        EntryRow(
+                            title = playlist.name,
+                            subtitle = "${playlist.trackCount} 首 · ${playlist.creator}",
+                        ) { onOpenPlaylist(playlist) }
+                    }
+
+                    2 -> items(artists, key = { "ar-${it.id}" }) { artist ->
+                        EntryRow(title = artist.name, subtitle = "歌手") { onOpenArtist(artist) }
+                    }
+
+                    else -> items(albums, key = { "al-${it.id}" }) { album ->
+                        EntryRow(title = album.name, subtitle = album.artist) { onOpenAlbum(album) }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EntryRow(title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = subtitle,
+            fontSize = 10.sp,
+            color = Muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 6.dp),
+        )
     }
 }

@@ -63,6 +63,8 @@ class CommentActions(
     val onReply: (Comment, String) -> Unit,
     val onLoadFloor: (Comment) -> Unit,
     val onCloseFloor: () -> Unit,
+    /** 删除自己的评论 */
+    val onDelete: (Comment) -> Unit = {},
 )
 
 /**
@@ -89,6 +91,8 @@ fun NowPlayingScreen(
     floor: List<Comment>,
     floorParent: Comment?,
     floorLoading: Boolean,
+    /** 当前登录 uid，用来判断哪些评论是自己的 */
+    myUid: Long,
     actions: CommentActions,
     onBack: () -> Unit,
     onToggle: () -> Unit,
@@ -133,6 +137,7 @@ fun NowPlayingScreen(
                     floor = floor,
                     floorParent = floorParent,
                     floorLoading = floorLoading,
+                    myUid = myUid,
                     actions = actions,
                     edge = edge,
                     onReload = onReloadComments,
@@ -394,6 +399,7 @@ private fun CommentsPage(
     floor: List<Comment>,
     floorParent: Comment?,
     floorLoading: Boolean,
+    myUid: Long,
     actions: CommentActions,
     edge: Dp,
     onReload: () -> Unit,
@@ -574,6 +580,12 @@ private fun CommentsPage(
                         ActionText("看回复") {
                             actions.onLoadFloor(target)
                             selected = null
+                        }
+                        if (myUid != 0L && target.userId == myUid) {
+                            ActionText("删除") {
+                                actions.onDelete(target)
+                                selected = null
+                            }
                         }
                         ActionText("关闭") { selected = null }
                     }

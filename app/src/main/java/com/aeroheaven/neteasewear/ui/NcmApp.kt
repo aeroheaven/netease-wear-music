@@ -21,6 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aeroheaven.neteasewear.data.Album
+import com.aeroheaven.neteasewear.data.Artist
+import com.aeroheaven.neteasewear.ui.screens.SearchType
 import com.aeroheaven.neteasewear.data.Comment
 import com.aeroheaven.neteasewear.data.NcmRepository
 import com.aeroheaven.neteasewear.data.Playlist
@@ -162,7 +165,11 @@ fun NcmApp(
 
     // 搜索
     var keyword by remember { mutableStateOf("") }
-    var searchResults by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var searchSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var searchPlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
+    var searchArtists by remember { mutableStateOf<List<Artist>>(emptyList()) }
+    var searchAlbums by remember { mutableStateOf<List<Album>>(emptyList()) }
+    var searchTab by remember { mutableStateOf(0) }
     var searchLoading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
 
@@ -242,12 +249,42 @@ fun NcmApp(
         if (keyword.isBlank()) return
         searchLoading = true
         searchError = null
+        val type = SearchType.ofTab(searchTab)
         scope.launch {
-            runCatching { repo.search(keyword) }
-                .onSuccess { searchResults = it }
+            runCatching { repo.searchType(keyword, type, 30) }
+                .onSuccess { result ->
+                    searchSongs = result.songs
+                    searchPlaylists = result.playlists
+                    searchArtists = result.artists
+                    searchAlbums = result.albums
+                }
                 .onFailure { searchError = it.message ?: "搜索失败" }
             searchLoading = false
         }
+    }
+
+    /** 打开最近播放（本机记录） */
+    fun openRecent() {
+        val list = prefs.recentList().mapNotNull { item ->
+            val id = item.optLong("id")
+            if (id == 0L) {
+                null
+            } else {
+                Song(
+                    id = id,
+                    name = item.optString("name", "未知歌曲"),
+                    artist = item.optString("artist").ifEmpty { "未知歌手" },
+                    album = item.optString("album"),
+                    cover = item.optString("cover"),
+                    durationMs = item.optLong("durationMs"),
+                )
+            }
+        }
+        songsTitle = "最近播放"
+        songs = list
+        songsLoading = false
+        songsError = if (list.isEmpty()) "还没有播放记录" else null
+        nav.push(Screen.Songs)
     }
 
     fun loadMine(force: Boolean = false) {
@@ -310,6 +347,16 @@ fun NcmApp(
             runCatching { repo.songUrls(queue.map { it.id }) }
                 .onSuccess { urls ->
                     PlayerHolder.play(queue, urls, song.id)
+                    prefs.addRecent(
+                        org.json.JSONObject().apply {
+                            put("id", song.id)
+                            put("name", song.name)
+                            put("artist", song.artist)
+                            put("album", song.album)
+                            put("cover", song.cover)
+                            put("durationMs", song.durationMs)
+                        },
+                    )
                     val error = PlayerHolder.state.value.error
                     if (error != null) {
                         toast(error)
@@ -422,6 +469,21 @@ fun NcmApp(
             floorParent = null
             floor = emptyList()
         },
+        onDelete = { target ->
+            val song = playerState.current
+            if (song == null) {
+                toast("还没有播放中的歌曲")
+            } else {
+                scope.launch {
+                    runCatching { repo.commentDelete(song.id, target.id) }
+                        .onSuccess {
+                            comments = comments.filterNot { it.id == target.id }
+                            toast("已删除")
+                        }
+                        .onFailure { toast(it.message ?: "删除失败") }
+                }
+            }
+        },
     )
 
     @Composable
@@ -467,9 +529,19 @@ fun NcmApp(
                     keyword = keyword,
                     onKeywordChange = { keyword = it },
                     loading = searchLoading,
-                    results = searchResults,
+                    songs = searchSongs,
+                    playlists = searchPlaylists,
+                    artists = searchArtists,
+                    albums = searchAlbums,
                     error = searchError,
                     currentSongId = playerState.current?.id,
+                    tab = searchTab,
+                    onTabChange = { tab ->
+                        if (tab != searchTab) {
+                            searchTab = tab
+                            doSearch()
+                        }
+                    },
                     hot = hotKeywords,
                     hotLoading = hotLoading,
                     onHotClick = { word ->
@@ -477,7 +549,16 @@ fun NcmApp(
                         doSearch()
                     },
                     onSearch = { doSearch() },
-                    onPlay = { song -> playSong(song, searchResults) },
+                    onPlay = { song -> playSong(song, searchSongs) },
+                    onOpenPlaylist = { playlist ->
+                        loadSongs(playlist.name) { repo.playlistDetail(playlist.id).second }
+                    },
+                    onOpenArtist = { artist ->
+                        loadSongs(artist.name) { repo.artistSongs(artist.id) }
+                    },
+                    onOpenAlbum = { album ->
+                        loadSongs(album.name) { repo.albumSongs(album.id) }
+                    },
                 )
             }
 
@@ -497,6 +578,8 @@ fun NcmApp(
                     nav.push(Screen.MyPlaylists)
                 },
                 onOpenTerms = { showingTerms = true },
+                onOpenCloud = { loadSongs("我的云盘") { repo.cloudSongs() } },
+                onOpenRecent = { openRecent() },
                 playMode = playerState.playMode.label,
                 onCyclePlayMode = {
                     val mode = PlayerHolder.cyclePlayMode()
@@ -590,6 +673,7 @@ fun NcmApp(
                     floor = floor,
                     floorParent = floorParent,
                     floorLoading = floorLoading,
+                    myUid = prefs.uid.toLongOrNull() ?: 0L,
                     actions = commentActions,
                     onBack = { nav.pop() },
                     onToggle = { PlayerHolder.toggle() },

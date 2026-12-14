@@ -2,6 +2,8 @@ package com.aeroheaven.neteasewear.data
 
 import android.content.Context
 import androidx.core.content.edit
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** 轻量偏好存储：登录态、音质、账号信息 */
 class Prefs(context: Context) {
@@ -60,6 +62,32 @@ class Prefs(context: Context) {
 
     val termsAccepted: Boolean get() = termsVersion >= TERMS_VERSION
 
+    /** 最近播放（本地记录，最多 50 首） */
+    private var recentJson: String
+        get() = sp.getString(KEY_RECENT, "[]") ?: "[]"
+        set(value) = sp.edit { putString(KEY_RECENT, value) }
+
+    fun addRecent(song: JSONObject) {
+        val old = runCatching { JSONArray(recentJson) }.getOrDefault(JSONArray())
+        val out = JSONArray().put(song)
+        for (i in 0 until old.length()) {
+            val item = old.optJSONObject(i) ?: continue
+            if (item.optLong("id") == song.optLong("id")) continue
+            if (out.length() >= 50) break
+            out.put(item)
+        }
+        recentJson = out.toString()
+    }
+
+    fun recentList(): List<JSONObject> {
+        val array = runCatching { JSONArray(recentJson) }.getOrDefault(JSONArray())
+        return buildList {
+            for (i in 0 until array.length()) {
+                array.optJSONObject(i)?.let { add(it) }
+            }
+        }
+    }
+
     fun clear() = sp.edit { clear() }
 
     companion object {
@@ -73,6 +101,7 @@ class Prefs(context: Context) {
         private const val KEY_EDGE = "edge_inset"
         private const val KEY_TERMS = "terms_version"
         private const val KEY_PLAY_MODE = "play_mode"
+        private const val KEY_RECENT = "recent_played"
 
         /** 协议版本：改这里就会让所有用户重新确认一次 */
         const val TERMS_VERSION = 1

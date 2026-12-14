@@ -590,6 +590,50 @@ impl NcmClient {
         self.weapi("/weapi/song/lyric", params)
     }
 
+    /// 歌手详情：热门 50 首（`/weapi/v1/artist/{id}` → `hotSongs`）
+    pub fn artist_songs(&mut self, id: &str) -> Result<Value> {
+        let path = format!("/weapi/v1/artist/{id}");
+        self.weapi(&path, Map::new())
+    }
+
+    /// 专辑详情：曲目列表（`/weapi/v1/album/{id}` → `songs`）
+    pub fn album(&mut self, id: &str) -> Result<Value> {
+        let path = format!("/weapi/v1/album/{id}");
+        self.weapi(&path, Map::new())
+    }
+
+    /// 分类搜索（`/weapi/cloudsearch/get/web`）
+    ///
+    /// type：1 单曲 / 1000 歌单 / 100 歌手 / 10 专辑
+    pub fn search_type(
+        &mut self,
+        keyword: &str,
+        kind: u32,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("s".to_string(), json!(keyword));
+        params.insert("type".to_string(), json!(kind));
+        params.insert("offset".to_string(), json!(offset));
+        params.insert("limit".to_string(), json!(limit));
+        params.insert("total".to_string(), json!("true"));
+        self.weapi("/weapi/cloudsearch/get/web", params)
+    }
+
+    /// 我的音乐云盘列表
+    ///
+    /// 对照 NeteaseCloudMusicApi 的 module/user_cloud.js：
+    /// `/api/v1/cloud/get` + weapi → `/weapi/v1/cloud/get`，参数 limit / offset。
+    /// 返回 `{data:[{songId, songName, artist, album, simpleSong:{...}}], count, size}`。
+    /// 云盘歌曲能正常走 songUrl 播放（它是你自己的文件，不涉及版权限制）。
+    pub fn user_cloud(&mut self, limit: u32, offset: u32) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("limit".to_string(), json!(limit));
+        params.insert("offset".to_string(), json!(offset));
+        self.weapi("/weapi/v1/cloud/get", params)
+    }
+
     /// 搜索热榜（热搜关键词）
     ///
     /// 对照 NeteaseCloudMusicApi 的 module/search_hot_detail.js：

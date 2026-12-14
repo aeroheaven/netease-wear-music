@@ -57,6 +57,8 @@ fun SettingsScreen(
     onEdgeInsetChange: (Float) -> Unit,
     onOpenMyPlaylists: () -> Unit,
     onOpenTerms: () -> Unit,
+    onOpenCloud: () -> Unit,
+    onOpenRecent: () -> Unit,
     playMode: String,
     onCyclePlayMode: () -> Unit,
     sleepRemainingMin: Int,
@@ -85,6 +87,24 @@ fun SettingsScreen(
                         )
                     },
                     onClick = {},
+                )
+            }
+
+            item {
+                NavRow(
+                    title = "我的云盘",
+                    subtitle = "自己上传的歌，可直接播放",
+                    leading = { Icon(MiuixIcons.Favorites, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    onClick = onOpenCloud,
+                )
+            }
+
+            item {
+                NavRow(
+                    title = "最近播放",
+                    subtitle = "本机记录，最多 50 首",
+                    leading = { Icon(MiuixIcons.Theme, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    onClick = onOpenRecent,
                 )
             }
 

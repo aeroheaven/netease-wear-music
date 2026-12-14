@@ -253,6 +253,73 @@ class NcmRepository(private val prefs: Prefs) {
         return result
     }
 
+    /** 歌手热门歌曲 */
+    suspend fun artistSongs(id: Long): List<Song> {
+        val data = call("artistSongs") { put("id", id.toString()) }
+        requireOk(data)
+        return data.optJSONArray("hotSongs")?.toSongs().orEmpty()
+    }
+
+    /** 专辑曲目 */
+    suspend fun albumSongs(id: Long): List<Song> {
+        val data = call("album") { put("id", id.toString()) }
+        requireOk(data)
+        return data.optJSONArray("songs")?.toSongs().orEmpty()
+    }
+
+    /**
+     * 分类搜索。type：1 单曲 / 1000 歌单 / 100 歌手 / 10 专辑
+     */
+    suspend fun searchType(keyword: String, type: Int = 1, limit: Int = 30): SearchResult {
+        val data = call("searchType") {
+            put("keyword", keyword)
+            put("type", type)
+            put("limit", limit)
+        }
+        requireOk(data)
+        val result = data.optJSONObject("result") ?: return SearchResult()
+        return SearchResult(
+            songs = result.optJSONArray("songs")?.toSongs().orEmpty(),
+            playlists = result.optJSONArray("playlists")?.toPlaylists().orEmpty(),
+            artists = result.optJSONArray("artists")?.toArtists().orEmpty(),
+            albums = result.optJSONArray("albums")?.toAlbums().orEmpty(),
+        )
+    }
+
+    /**
+     * 我的音乐云盘。
+     *
+     * 接口返回的 `simpleSong` 是完整歌曲对象（含 `ar` / `al` / `dt`），优先用它；
+     * 老数据只有 `songId/songName/artist/album` 时退化构造，至少能播。
+     */
+    suspend fun cloudSongs(limit: Int = 100): List<Song> {
+        val data = call("userCloud") { put("limit", limit) }
+        requireOk(data)
+        val array = data.optJSONArray("data") ?: return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val simple = item.optJSONObject("simpleSong")
+                if (simple != null) {
+                    add(simple.toSong())
+                    continue
+                }
+                val id = item.optLong("songId")
+                if (id == 0L) continue
+                add(
+                    Song(
+                        id = id,
+                        name = item.optString("songName", "云盘歌曲"),
+                        artist = item.optString("artist").ifBlank { "未知歌手" },
+                        album = item.optString("album").orEmpty(),
+                        cover = "",
+                        durationMs = item.optLong("duration") * 1000,
+                    ),
+                )
+            }
+        }
+    }
+
     /** 搜索热榜关键词（`/weapi/hotsearchlist/get`，返回 `{data:[{searchWord,...}]}`） */
     suspend fun searchHot(): List<String> {
         val data = call("searchHot")
@@ -388,6 +455,39 @@ private fun JSONObject.toSong(): Song {
     )
 }
 
+private fun JSONArray.toArtists(): List<Artist> = buildList {
+    for (i in 0 until length()) {
+        val item = optJSONObject(i) ?: continue
+        val id = item.optLong("id")
+        if (id == 0L) continue
+        add(
+            Artist(
+                id = id,
+                name = item.optString("name", "未知歌手"),
+                cover = item.optString("picUrl")
+                    .ifBlank { item.optString("img1v1Url") },
+            ),
+        )
+    }
+}
+
+private fun JSONArray.toAlbums(): List<Album> = buildList {
+    for (i in 0 until length()) {
+        val item = optJSONObject(i) ?: continue
+        val id = item.optLong("id")
+        if (id == 0L) continue
+        add(
+            Album(
+                id = id,
+                name = item.optString("name", "未知专辑"),
+                artist = item.optJSONObject("artist")?.optString("name")
+                    ?: item.optJSONArray("artists")?.optJSONObject(0)?.optString("name").orEmpty(),
+                cover = item.optString("picUrl"),
+            ),
+        )
+    }
+}
+
 private fun JSONArray.toComments(hot: Boolean, into: MutableList<Comment>) {
     for (i in 0 until length()) {
         val item = optJSONObject(i) ?: continue
@@ -402,6 +502,7 @@ private fun JSONArray.toComments(hot: Boolean, into: MutableList<Comment>) {
                 content = item.optString("content"),
                 likedCount = item.optInt("likedCount"),
                 liked = item.optBoolean("liked", false),
+                userId = user?.optLong("userId") ?: 0L,
                 time = item.optLong("time"),
                 hot = hot,
                 replyTo = beReplied?.takeIf { it.isNotBlank() },
