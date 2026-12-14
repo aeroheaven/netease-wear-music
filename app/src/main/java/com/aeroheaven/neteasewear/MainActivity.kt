@@ -71,6 +71,8 @@ class MainActivity : ComponentActivity() {
                     effectiveScale = uiScale * fit,
                     screenWidthDp = config.screenWidthDp,
                     screenHeightDp = config.screenHeightDp,
+                    // 不同意使用协议时直接退出应用
+                    onExit = { this@MainActivity.finish() },
                 )
             }
         }

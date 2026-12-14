@@ -55,6 +55,7 @@ fun SettingsScreen(
     onAutoFitChange: (Boolean) -> Unit,
     onEdgeInsetChange: (Float) -> Unit,
     onOpenMyPlaylists: () -> Unit,
+    onOpenTerms: () -> Unit,
     onLogout: () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
@@ -174,6 +175,15 @@ fun SettingsScreen(
                         color = Muted,
                     )
                 }
+            }
+
+            item {
+                NavRow(
+                    title = "使用协议",
+                    subtitle = "AI 生成 · 个人自用 · 无任何担保",
+                    leading = { Icon(MiuixIcons.Info, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    onClick = onOpenTerms,
+                )
             }
 
             item {

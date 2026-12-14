@@ -48,6 +48,13 @@ class Prefs(context: Context) {
         get() = sp.getFloat(KEY_EDGE, 8f).coerceIn(0f, 24f)
         set(value) = sp.edit { putFloat(KEY_EDGE, value.coerceIn(0f, 24f)) }
 
+    /** 已同意的使用协议版本；低于 [TERMS_VERSION] 时启动会先要求同意 */
+    var termsVersion: Int
+        get() = sp.getInt(KEY_TERMS, 0)
+        set(value) = sp.edit { putInt(KEY_TERMS, value) }
+
+    val termsAccepted: Boolean get() = termsVersion >= TERMS_VERSION
+
     fun clear() = sp.edit { clear() }
 
     companion object {
@@ -59,6 +66,10 @@ class Prefs(context: Context) {
         private const val KEY_UI_SCALE = "ui_scale"
         private const val KEY_AUTO_FIT = "auto_fit"
         private const val KEY_EDGE = "edge_inset"
+        private const val KEY_TERMS = "terms_version"
+
+        /** 协议版本：改这里就会让所有用户重新确认一次 */
+        const val TERMS_VERSION = 1
 
         val QUALITY_LABELS: Map<String, String> = linkedMapOf(
             "standard" to "标准 128k",

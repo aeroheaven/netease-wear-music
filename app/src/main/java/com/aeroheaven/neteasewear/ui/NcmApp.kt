@@ -34,6 +34,7 @@ import com.aeroheaven.neteasewear.ui.components.MiniPlayer
 import com.aeroheaven.neteasewear.ui.screens.HomeScreen
 import com.aeroheaven.neteasewear.ui.screens.LoginScreen
 import com.aeroheaven.neteasewear.ui.screens.CommentActions
+import com.aeroheaven.neteasewear.ui.screens.TermsScreen
 import com.aeroheaven.neteasewear.ui.screens.NowPlayingScreen
 import com.aeroheaven.neteasewear.ui.screens.PlaylistListScreen
 import com.aeroheaven.neteasewear.ui.screens.RankEntry
@@ -102,11 +103,14 @@ fun NcmApp(
     effectiveScale: Float = 1f,
     screenWidthDp: Int = 0,
     screenHeightDp: Int = 0,
+    onExit: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val nav = remember { Nav() }
 
     var booting by remember { mutableStateOf(true) }
+    var termsAccepted by remember { mutableStateOf(prefs.termsAccepted) }
+    var showingTerms by remember { mutableStateOf(false) }
     var loggedIn by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -214,7 +218,13 @@ fun NcmApp(
         }
     }
 
-    LaunchedEffect(Unit) {
+    // 未同意协议前不发任何网络请求；同意后这个 effect 会重跑
+    LaunchedEffect(termsAccepted) {
+        if (!termsAccepted) {
+            booting = false
+            return@LaunchedEffect
+        }
+        booting = true
         loggedIn = runCatching { repo.init() }.getOrDefault(false)
         if (loggedIn) {
             runCatching { repo.refreshProfile() }
@@ -425,6 +435,7 @@ fun NcmApp(
                     loadMine()
                     nav.push(Screen.MyPlaylists)
                 },
+                onOpenTerms = { showingTerms = true },
                 onQualityChange = {
                     quality = it
                     prefs.quality = it
@@ -525,6 +536,30 @@ fun NcmApp(
         Screen.Search -> MainTab.Search
         Screen.Mine -> MainTab.Mine
         else -> MainTab.Home
+    }
+
+    // 未同意协议：只显示协议页，不进入应用
+    if (!termsAccepted) {
+        TermsScreen(
+            readOnly = false,
+            onAccept = {
+                prefs.termsVersion = Prefs.TERMS_VERSION
+                termsAccepted = true
+            },
+            onDecline = { onExit() },
+        )
+        return
+    }
+
+    // 从设置里回看协议
+    if (showingTerms) {
+        TermsScreen(
+            readOnly = true,
+            onAccept = {},
+            onDecline = {},
+            onClose = { showingTerms = false },
+        )
+        return
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
