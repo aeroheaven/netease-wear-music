@@ -155,6 +155,44 @@ fun NcmApp(
         message = text
     }
 
+    // 未同意协议前不发任何网络请求；同意后这个 effect 会重跑
+    LaunchedEffect(termsAccepted) {
+        if (!termsAccepted) {
+            booting = false
+            return@LaunchedEffect
+        }
+        booting = true
+        if (!NcmBridge.isAvailable) {
+            booting = false
+            toast("Rust 核心没加载成功，这个 APK 可能缺本机 so")
+            return@LaunchedEffect
+        }
+        PlayerHolder.setPlayMode(
+            runCatching { PlayMode.valueOf(prefs.playMode) }.getOrDefault(PlayMode.Sequence),
+        )
+        loggedIn = runCatching { repo.init() }.getOrDefault(false)
+        if (!loggedIn && prefs.cookie.isNotBlank()) {
+            // init 解析失败时再用会话状态兜一次，避免明明登录却跳到登录页
+            loggedIn = runCatching { repo.isLoggedIn() }.getOrDefault(false)
+        }
+        if (loggedIn) {
+            runCatching { repo.refreshProfile() }
+            feed.loadHome()
+            feed.loadMine()
+        }
+        nav.reset(if (loggedIn) Screen.Home else Screen.Login)
+        booting = false
+    }
+
+    // 返回键：先关长按面板，再出返回栈。少了这一步面板会挡住返回，或者直接从歌单页退到桌面
+    BackHandler(enabled = actionSong != null || nav.canGoBack) {
+        if (actionSong != null) {
+            actionSong = null
+        } else {
+            nav.pop()
+        }
+    }
+
     /** 打开最近播放（本机记录，最多 50 首） */
     fun openRecent() {
         val list = prefs.recentList().mapNotNull { item ->
