@@ -4,6 +4,8 @@ import android.app.PendingIntent
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -56,6 +58,15 @@ class PlaybackService : MediaSessionService() {
             .setSeekForwardIncrementMs(30_000)
             .build()
 
+        // 播放中途失败（断网、地址过期、解码失败）必须冒泡到界面，否则就是「莫名静音」
+        player.addListener(
+            object : Player.Listener {
+                override fun onPlayerError(error: PlaybackException) {
+                    PlayerHolder.notifyError(describe(error))
+                }
+            },
+        )
+
         val sessionActivity = PendingIntent.getActivity(
             this,
             0,
@@ -79,6 +90,26 @@ class PlaybackService : MediaSessionService() {
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) {
             stopSelf()
         }
+    }
+
+    /** 把 Media3 的错误码翻译成人能看懂的话 */
+    private fun describe(error: PlaybackException): String = when (error.errorCode) {
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+        -> "网络断了，播放暂停"
+
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+        PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE,
+        -> "播放地址失效（登录态或音质权限问题），切歌重试或降一档音质"
+
+        PlaybackException.ERROR_CODE_DECODING_FAILED,
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        -> "这台设备解不开这个音频格式"
+
+        PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW,
+        -> "缓冲跟不上，网络太慢"
+
+        else -> "播放失败：${error.errorCodeName}"
     }
 
     override fun onDestroy() {

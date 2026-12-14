@@ -287,6 +287,15 @@ object PlayerHolder {
         )
     }
 
+    /**
+     * 由 [PlaybackService] 的播放器回调调用，把解码 / 网络类错误带到界面上。
+     *
+     * 没有这一步的话「播着播着突然没声」在手表上是完全静默的，用户只会认为 App 坏了。
+     */
+    fun notifyError(message: String) {
+        _state.value = _state.value.copy(error = message, playing = false)
+    }
+
     fun clearError() {
         _state.value = _state.value.copy(error = null)
     }
