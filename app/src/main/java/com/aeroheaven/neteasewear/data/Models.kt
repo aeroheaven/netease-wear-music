@@ -10,6 +10,9 @@ data class Song(
     val durationMs: Long,
     /** 1 = VIP, 4 = 付费专辑, 8 = 低音质试听 */
     val fee: Int = 0,
+    /** 歌手 / 专辑 id，用于「查看歌手」「查看专辑」 */
+    val artistId: Long = 0,
+    val albumId: Long = 0,
 )
 
 /** 歌单 */

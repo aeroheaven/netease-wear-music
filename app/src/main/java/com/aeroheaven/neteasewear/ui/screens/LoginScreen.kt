@@ -37,14 +37,15 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 
-private enum class Mode { Qr, Sms, Cookie }
+private enum class Mode { Qr, Sms, Email, Cookie }
 
 /**
  * 登录页，三种方式：
  *
  * 1. **扫码**（默认）—— 手表出码，手机网易云 App 扫，全程不用在表盘上打字
  * 2. **验证码** —— 走穿戴端 eapi 发短信，不触发 PC 端风控 `-462`
- * 3. **Cookie** —— 兜底方案，粘贴 `MUSIC_U=...`
+ * 3. **邮箱** —— 邮箱 + 密码（weapi），没有手机号时用它
+ * 4. **Cookie** —— 兜底方案，粘贴 `MUSIC_U=...`
  */
 @Composable
 fun LoginScreen(repo: NcmRepository, onLoggedIn: () -> Unit) {
@@ -64,6 +65,8 @@ fun LoginScreen(repo: NcmRepository, onLoggedIn: () -> Unit) {
     var phone by remember { mutableStateOf("") }
     var captcha by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var emailPass by remember { mutableStateOf("") }
     var cookie by remember { mutableStateOf("") }
 
     fun loadQr() {
@@ -216,6 +219,33 @@ fun LoginScreen(repo: NcmRepository, onLoggedIn: () -> Unit) {
                     )
                 }
 
+                Mode.Email -> {
+                    TextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = "邮箱 / 账号",
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextField(
+                        value = emailPass,
+                        onValueChange = { emailPass = it },
+                        label = "密码",
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = { submit { repo.loginEmail(email, emailPass) } },
+                        enabled = email.contains("@") && emailPass.isNotBlank() && !loading,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = if (loading) "登录中…" else "邮箱登录", fontSize = 13.sp)
+                    }
+                }
+
                 Mode.Cookie -> {
                     TextField(
                         value = cookie,
@@ -254,14 +284,16 @@ fun LoginScreen(repo: NcmRepository, onLoggedIn: () -> Unit) {
             TextButton(
                 text = when (mode) {
                     Mode.Qr -> "改用验证码登录"
-                    Mode.Sms -> "改用 Cookie 登录"
+                    Mode.Sms -> "改用邮箱登录"
+                    Mode.Email -> "改用 Cookie 登录"
                     Mode.Cookie -> "改用扫码登录"
                 },
                 onClick = {
                     error = null
                     mode = when (mode) {
                         Mode.Qr -> Mode.Sms
-                        Mode.Sms -> Mode.Cookie
+                        Mode.Sms -> Mode.Email
+                        Mode.Email -> Mode.Cookie
                         Mode.Cookie -> Mode.Qr
                     }
                 },

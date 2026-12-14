@@ -590,6 +590,26 @@ impl NcmClient {
         self.weapi("/weapi/song/lyric", params)
     }
 
+    /// 心动模式（智能播放）
+    ///
+    /// 对照 NeteaseCloudMusicApi 的 module/playmode_intelligence_list.js：
+    /// `/api/playmode/intelligence/list`，参数 songId / type / playlistId / startMusicId / count。
+    /// 返回 `{code, data:[{...song...}]}`，data 里是完整歌曲对象。
+    pub fn heart_mode(
+        &mut self,
+        song_id: &str,
+        playlist_id: &str,
+        count: u32,
+    ) -> Result<Value> {
+        let mut params = Map::new();
+        params.insert("songId".to_string(), json!(song_id));
+        params.insert("type".to_string(), json!("fromPlayOne"));
+        params.insert("playlistId".to_string(), json!(playlist_id));
+        params.insert("startMusicId".to_string(), json!(song_id));
+        params.insert("count".to_string(), json!(count));
+        self.weapi("/weapi/playmode/intelligence/list", params)
+    }
+
     /// 歌手详情：热门 50 首（`/weapi/v1/artist/{id}` → `hotSongs`）
     pub fn artist_songs(&mut self, id: &str) -> Result<Value> {
         let path = format!("/weapi/v1/artist/{id}");

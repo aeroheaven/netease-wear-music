@@ -78,6 +78,8 @@ fun HomeScreen(
     tab: Int,
     onTabChange: (Int) -> Unit,
     onPlaySong: (Song) -> Unit,
+    /** 长按歌曲弹出操作面板（喜欢 / 心动 / 歌手 / 专辑） */
+    onLongPressSong: (Song) -> Unit = {},
     onRetry: () -> Unit,
 ) {
     WatchScreen {
@@ -151,6 +153,7 @@ fun HomeScreen(
                         song = song,
                         playing = song.id == nowPlaying.current?.id,
                         onClick = { onPlaySong(song) },
+                        onLongClick = { onLongPressSong(song) },
                     )
                 }
             }

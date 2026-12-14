@@ -165,6 +165,11 @@ fn dispatch(method: &str, args: &Value) -> String {
                 num("offset", 0),
                 num("limit", 30),
             )?,
+            "heartMode" => client.heart_mode(
+                &s("id"),
+                &s("playlistId"),
+                num("count", 20),
+            )?,
             "recommendSongs" => client.recommend_songs()?,
             "recommendPlaylists" => client.recommend_playlists()?,
             "like" => client.like(&s("id"), args.get("like").and_then(Value::as_bool).unwrap_or(true))?,

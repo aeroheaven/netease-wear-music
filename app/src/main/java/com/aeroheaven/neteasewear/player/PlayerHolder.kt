@@ -143,6 +143,15 @@ object PlayerHolder {
         refresh()
     }
 
+    /** 直接跳到队列里的某一首（播放队列页用） */
+    fun playAt(index: Int) {
+        val mediaController = controller ?: return
+        if (index < 0 || index >= mediaController.mediaItemCount) return
+        mediaController.seekTo(index, 0L)
+        mediaController.play()
+        refresh()
+    }
+
     fun previous() {
         val mediaController = controller ?: return
         // 播放超过 3 秒先回到开头，符合常见音乐 App 习惯

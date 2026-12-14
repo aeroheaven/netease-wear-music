@@ -23,6 +23,7 @@ fun SongListScreen(
     error: String? = null,
     onBack: () -> Unit,
     onPlay: (Song) -> Unit,
+    onLongPress: (Song) -> Unit = {},
 ) {
     WatchScreen(title = title, onBack = onBack) {
         when {
@@ -40,6 +41,7 @@ fun SongListScreen(
                         song = song,
                         playing = song.id == currentSongId,
                         onClick = { onPlay(song) },
+                        onLongClick = { onLongPress(song) },
                     )
                 }
             }

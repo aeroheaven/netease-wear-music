@@ -44,6 +44,7 @@ import com.aeroheaven.neteasewear.ui.screens.PlaylistListScreen
 import com.aeroheaven.neteasewear.ui.screens.RankEntry
 import com.aeroheaven.neteasewear.ui.screens.SearchScreen
 import com.aeroheaven.neteasewear.ui.screens.SettingsScreen
+import com.aeroheaven.neteasewear.ui.screens.SongActionSheet
 import com.aeroheaven.neteasewear.ui.screens.SongListScreen
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -61,6 +62,7 @@ sealed interface Screen {
     data object Songs : Screen
     data object Playlists : Screen
     data object MyPlaylists : Screen
+    data object Queue : Screen
 }
 
 /** 网易云官方的三个榜单 id */
@@ -175,6 +177,12 @@ fun NcmApp(
 
     var quality by remember { mutableStateOf(prefs.quality) }
 
+    // ---- 歌曲操作面板 / 心动模式 ----
+    /** 非空时显示长按弹出的操作面板 */
+    var actionSong by remember { mutableStateOf<Song?>(null) }
+    /** 当前歌曲列表来自哪个歌单，心动模式需要它 */
+    var currentPlaylistId by remember { mutableStateOf(0L) }
+
     val playerState by PlayerHolder.state.collectAsState()
 
     // 播放进度轮询
@@ -257,8 +265,23 @@ fun NcmApp(
                     searchPlaylists = result.playlists
                     searchArtists = result.artists
                     searchAlbums = result.albums
+                    // 分类接口偶尔对单曲返回空，退回旧搜索接口再试一次
+                    if (type == SearchType.SONG && searchSongs.isEmpty()) {
+                        searchSongs = runCatching { repo.search(keyword) }.getOrDefault(emptyList())
+                    }
                 }
-                .onFailure { searchError = it.message ?: "搜索失败" }
+                .onFailure { error ->
+                    if (type == SearchType.SONG) {
+                        val fallback = runCatching { repo.search(keyword) }.getOrDefault(emptyList())
+                        if (fallback.isNotEmpty()) {
+                            searchSongs = fallback
+                        } else {
+                            searchError = error.message ?: "搜索失败"
+                        }
+                    } else {
+                        searchError = error.message ?: "搜索失败"
+                    }
+                }
             searchLoading = false
         }
     }
@@ -281,6 +304,7 @@ fun NcmApp(
             }
         }
         songsTitle = "最近播放"
+        currentPlaylistId = 0L
         songs = list
         songsLoading = false
         songsError = if (list.isEmpty()) "还没有播放记录" else null
@@ -317,6 +341,10 @@ fun NcmApp(
             runCatching { PlayMode.valueOf(prefs.playMode) }.getOrDefault(PlayMode.Sequence),
         )
         loggedIn = runCatching { repo.init() }.getOrDefault(false)
+        if (!loggedIn && prefs.cookie.isNotBlank()) {
+            // init 解析失败时再用会话状态兜一次，避免明明登录却跳到登录页
+            loggedIn = runCatching { repo.isLoggedIn() }.getOrDefault(false)
+        }
         if (loggedIn) {
             runCatching { repo.refreshProfile() }
             loadHome()
@@ -328,8 +356,14 @@ fun NcmApp(
 
     BackHandler(enabled = nav.canGoBack) { nav.pop() }
 
-    fun loadSongs(title: String, loader: suspend () -> List<Song>) {
+    fun loadSongs(
+        title: String,
+        /** 列表来源歌单；心动模式要按这个歌单推荐，0 表示非歌单 */
+        playlistId: Long = 0L,
+        loader: suspend () -> List<Song>,
+    ) {
         songsTitle = title
+        currentPlaylistId = playlistId
         songs = emptyList()
         songsError = null
         songsLoading = true
@@ -366,6 +400,62 @@ fun NcmApp(
                     }
                 }
                 .onFailure { toast(it.message ?: "获取播放地址失败") }
+        }
+    }
+
+    /**
+     * 心动模式：以某首歌为种子，让网易云返回一串「听完这首想听的歌」，
+     * 直接替换当前队列播放。playlistId 为 0 时接口会退化用推荐池，可能返回空。
+     */
+    fun startHeartMode(song: Song) {
+        actionSong = null
+        scope.launch {
+            toast("心动模式加载中…")
+            runCatching { repo.heartMode(song.id, currentPlaylistId, 20) }
+                .onSuccess { list ->
+                    if (list.isEmpty()) {
+                        toast("心动模式没返回歌曲，从歌单里长按试试")
+                        return@onSuccess
+                    }
+                    // 直接替换播放队列，播放页留在原地
+                    songsTitle = "心动模式"
+                    songs = list
+                    songsError = null
+                    songsLoading = false
+                    playSong(list.first(), list)
+                }
+                .onFailure { toast(it.message ?: "心动模式失败") }
+        }
+    }
+
+    /** 面板里的「喜欢」：加入「我喜欢的音乐」红心歌单 */
+    fun likeFromSheet(song: Song) {
+        actionSong = null
+        scope.launch {
+            runCatching { repo.like(song.id, true) }
+                .onSuccess { toast("已添加到我喜欢的音乐") }
+                .onFailure { toast(it.message ?: "操作失败") }
+        }
+    }
+
+    fun openArtist(song: Song) {
+        if (song.artistId <= 0L) return
+        actionSong = null
+        loadSongs(song.artist, 0L) { repo.artistSongs(song.artistId) }
+    }
+
+    fun openAlbum(song: Song) {
+        if (song.albumId <= 0L) return
+        actionSong = null
+        loadSongs(song.album, 0L) { repo.albumSongs(song.albumId) }
+    }
+
+    // 播放满 30 秒且还是同一首时上报听歌记录，否则云村「听歌排行」不会增长
+    LaunchedEffect(playerState.current?.id) {
+        val songId = playerState.current?.id ?: return@LaunchedEffect
+        delay(30_000)
+        if (playerState.current?.id == songId && PlayerHolder.state.value.playing) {
+            runCatching { repo.scrobble(songId, currentPlaylistId.toString()) }
         }
     }
 
@@ -508,9 +598,11 @@ fun NcmApp(
                 ranks = RANKS,
                 nowPlaying = playerState,
                 onOpenDaily = { loadSongs("每日推荐") { repo.recommendSongs() } },
-                onOpenRank = { rank -> loadSongs(rank.name) { repo.playlistDetail(rank.id).second } },
+                onOpenRank = { rank ->
+                    loadSongs(rank.name, rank.id) { repo.playlistDetail(rank.id).second }
+                },
                 onOpenPlaylist = { playlist ->
-                    loadSongs(playlist.name) { repo.playlistDetail(playlist.id).second }
+                    loadSongs(playlist.name, playlist.id) { repo.playlistDetail(playlist.id).second }
                 },
                 onMorePlaylists = {
                     playlistsTitle = "推荐歌单"
@@ -520,6 +612,7 @@ fun NcmApp(
                 tab = homeTab,
                 onTabChange = { homeTab = it },
                 onPlaySong = { song -> playSong(song, hotSongs.ifEmpty { dailySongs }) },
+                onLongPressSong = { song -> actionSong = song },
                 onRetry = { loadHome() },
             )
 
@@ -551,14 +644,15 @@ fun NcmApp(
                     onSearch = { doSearch() },
                     onPlay = { song -> playSong(song, searchSongs) },
                     onOpenPlaylist = { playlist ->
-                        loadSongs(playlist.name) { repo.playlistDetail(playlist.id).second }
+                        loadSongs(playlist.name, playlist.id) { repo.playlistDetail(playlist.id).second }
                     },
                     onOpenArtist = { artist ->
-                        loadSongs(artist.name) { repo.artistSongs(artist.id) }
+                        loadSongs(artist.name, 0L) { repo.artistSongs(artist.id) }
                     },
                     onOpenAlbum = { album ->
-                        loadSongs(album.name) { repo.albumSongs(album.id) }
+                        loadSongs(album.name, 0L) { repo.albumSongs(album.id) }
                     },
+                    onLongPressSong = { song -> actionSong = song },
                 )
             }
 
@@ -627,7 +721,7 @@ fun NcmApp(
                 error = null,
                 onBack = { nav.pop() },
                 onOpen = { playlist ->
-                    loadSongs(playlist.name) { repo.playlistDetail(playlist.id).second }
+                    loadSongs(playlist.name, playlist.id) { repo.playlistDetail(playlist.id).second }
                 },
             )
 
@@ -640,7 +734,7 @@ fun NcmApp(
                 onRetry = { loadMine(force = true) },
                 onBack = { nav.pop() },
                 onOpen = { playlist ->
-                    loadSongs(playlist.name) { repo.playlistDetail(playlist.id).second }
+                    loadSongs(playlist.name, playlist.id) { repo.playlistDetail(playlist.id).second }
                 },
             )
 
@@ -652,6 +746,24 @@ fun NcmApp(
                 currentSongId = playerState.current?.id,
                 onBack = { nav.pop() },
                 onPlay = { song -> playSong(song, songs) },
+                onLongPress = { song -> actionSong = song },
+            )
+
+            // 播放队列：点击直接跳到队列内对应位置，不重新解析地址
+            Screen.Queue -> SongListScreen(
+                title = "播放队列",
+                songs = playerState.queue,
+                loading = false,
+                error = null,
+                currentSongId = playerState.current?.id,
+                onBack = { nav.pop() },
+                onPlay = { song ->
+                    val index = playerState.queue.indexOfFirst { it.id == song.id }
+                    if (index >= 0) {
+                        PlayerHolder.playAt(index)
+                        nav.push(Screen.Player)
+                    }
+                },
             )
 
             Screen.Player -> {
@@ -700,6 +812,9 @@ fun NcmApp(
                     onReloadComments = {
                         playerState.current?.let { loadNowPlaying(it.id) }
                     },
+                    onOpenActions = { actionSong = playerState.current },
+                    onHeartMode = { playerState.current?.let { startHeartMode(it) } },
+                    onOpenQueue = { nav.push(Screen.Queue) },
                 )
             }
         }
@@ -763,6 +878,22 @@ fun NcmApp(
         }
 
         if (booting) LoadingBox(text = "正在加载…")
+
+        actionSong?.let { song ->
+            SongActionSheet(
+                song = song,
+                queueSize = playerState.queue.size,
+                onLike = { likeFromSheet(song) },
+                onHeartMode = { startHeartMode(song) },
+                onOpenQueue = {
+                    actionSong = null
+                    nav.push(Screen.Queue)
+                },
+                onOpenArtist = song.artistId.takeIf { it > 0L }?.let { { openArtist(song) } },
+                onOpenAlbum = song.albumId.takeIf { it > 0L }?.let { { openAlbum(song) } },
+                onDismiss = { actionSong = null },
+            )
+        }
 
         message?.let { text ->
             Box(

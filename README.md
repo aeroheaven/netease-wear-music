@@ -33,14 +33,19 @@
   - 通知栏可上一首 / 播放暂停 / 下一首，点通知直接回到播放页
 - **Rust 核心**：weapi / 穿戴端 eapi 加密、Cookie 会话、全部网络请求都在 Rust 侧，JNI 单入口调用
 - **Miuix UI**：`Card` / `Slider` / `TextField` / `Button` / `InfiniteProgressIndicator` 全量使用
-- **界面比例可手动调**：0.7× ~ 1.3×，缩放的是 `Density`，dp 和 sp 一起变，布局不会错位
+- **界面比例可手动调**：80% ~ 180%，缩放的是 `Density`，dp 和 sp 一起变，布局不会错位；另有「边缘留白」应对四角 R 角裁切
 - **仿手机版首页**：频道 tab（推荐/歌单/榜单）→ 横滑大卡（每日推荐/热歌榜/飙升榜）→ 推荐歌单横滑 → 近期云村热播，底部迷你播放条 + 首页/搜索/我的
-- **播放页三段式**：左右滑动切换「播放 / 歌词 / 评论」，歌词点一句即跳到该进度，评论可点赞 / 回复 / 看回复楼层
+- **播放页三段式**：左右滑动切换「播放 / 歌词 / 评论」，歌词点一句即跳到该进度，评论可点赞 / 回复 / 看回复楼层 / 删除
+- **长按歌曲面板**：长按任意歌曲（或播放页封面）弹出操作面板 —— 喜欢、**心动模式**、播放队列、歌手页、专辑页
+- **心动模式**：`/weapi/playmode/intelligence/list`，以当前歌为种子生成一串「听完还想听」并直接接管队列
+- **播放队列页**：播放页「队列 i/n」进入，点任意一首直接跳位，不重新解析地址
+- **听歌上报**：单首播放满 30 秒自动 `scrobble`，云村「听歌排行」会真实增长
 - **评论区**：`/weapi/v1/resource/comments/R_SO_4_<id>`，热门评论带「热」角标，显示点赞数、回复对象
 - **音质可选**：标准 128k / 较高 192k / 极高 320k / 无损 / Hi-Res
-- **三种登录**
+- **四种登录**
   - **扫码**（默认）：手表出码（132dp，圆表盘内接正方形安全区），手机网易云 App 扫一扫，2s 轮询 `800/801/802/803`
   - **验证码**：走穿戴端 eapi 发短信，绕开 PC 端风控 `-462`
+  - **邮箱**：邮箱 + 密码（`/weapi/login`），没有绑定手机号时用这个
   - **Cookie**：粘贴 `MUSIC_U=...` 兜底
 
 ## 架构
@@ -49,7 +54,7 @@
 ┌────────────────────────── app（Kotlin / Compose） ──────────────────────────┐
 │  MainActivity → NcmApp（自建返回栈）                                          │
 │    ├─ ui/screens/*        LoginScreen / HomeScreen / PlaylistListScreen      │
-│    │                     SongListScreen / PlayerScreen / LyricsScreen …      │
+│    │                     SongListScreen / NowPlayingScreen / SongActionSheet  │
 │    ├─ ui/components/*     WatchScreen / SongRow / NavRow / RemoteImage       │
 │    ├─ ui/Theme.kt         手表专用 TextStyles（整体缩小）                      │
 │    ├─ data/NcmRepository  协程 + JSON 解析                                  │

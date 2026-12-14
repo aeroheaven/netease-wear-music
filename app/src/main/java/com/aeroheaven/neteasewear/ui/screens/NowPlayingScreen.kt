@@ -1,7 +1,9 @@
 package com.aeroheaven.neteasewear.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -102,6 +105,12 @@ fun NowPlayingScreen(
     onLikeSong: () -> Unit,
     onCyclePlayMode: () -> Unit,
     onReloadComments: () -> Unit,
+    /** 长按封面 / 面板：打开歌曲操作面板 */
+    onOpenActions: () -> Unit,
+    /** 心动模式 */
+    onHeartMode: () -> Unit,
+    /** 查看播放队列 */
+    onOpenQueue: () -> Unit,
 ) {
     val pager = rememberPagerState(pageCount = { 3 })
     val edge = LocalEdgeInset.current
@@ -119,8 +128,11 @@ fun NowPlayingScreen(
                     onNext = onNext,
                     onPrevious = onPrevious,
                     onSeek = onSeek,
-                    onHintClick = onLikeSong,
+                    onLikeSong = onLikeSong,
                     onCyclePlayMode = onCyclePlayMode,
+                    onOpenActions = onOpenActions,
+                    onHeartMode = onHeartMode,
+                    onOpenQueue = onOpenQueue,
                 )
                 1 -> LyricsPage(
                     lyric = lyric,
@@ -178,6 +190,7 @@ fun NowPlayingScreen(
 
 /* ------------------------------------------------------------------ 第 1 页：播放 */
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlayerPage(
     state: PlayerHolder.State,
@@ -186,8 +199,11 @@ private fun PlayerPage(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
-    onHintClick: () -> Unit,
+    onLikeSong: () -> Unit,
     onCyclePlayMode: () -> Unit,
+    onOpenActions: () -> Unit,
+    onHeartMode: () -> Unit,
+    onOpenQueue: () -> Unit,
 ) {
     val song = state.current
     if (song == null) {
@@ -205,13 +221,21 @@ private fun PlayerPage(
         modifier = Modifier.fillMaxSize().padding(horizontal = edge + 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(14.dp))
-        RemoteImage(
-            url = song.cover,
-            modifier = Modifier.size(104.dp),
-            circle = true,
-            requestPx = 460,
-        )
+        Spacer(Modifier.height(10.dp))
+        // 单击=喜欢，长按=操作面板
+        Box(
+            modifier = Modifier
+                .size(112.dp)
+                .combinedClickable(onClick = onLikeSong, onLongClick = onOpenActions),
+        ) {
+            RemoteImage(
+                url = song.cover,
+                modifier = Modifier.fillMaxSize(),
+                circle = true,
+                requestPx = 520,
+                placeholder = 34.dp,
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             text = song.name,
@@ -288,7 +312,11 @@ private fun PlayerPage(
         }
 
         Spacer(Modifier.height(2.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 text = "模式 ${state.playMode.label}",
                 fontSize = 9.sp,
@@ -298,10 +326,32 @@ private fun PlayerPage(
                     .background(Color(0xFF1C1C21), RoundedCornerShape(8.dp))
                     .padding(horizontal = 7.dp, vertical = 3.dp),
             )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = "心动",
+                fontSize = 9.sp,
+                color = Accent,
+                modifier = Modifier
+                    .clickable(onClick = onHeartMode)
+                    .background(Color(0xFF1C1C21), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            )
+            if (state.queue.size > 1) {
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = "队列 ${state.index + 1}/${state.queue.size}",
+                    fontSize = 9.sp,
+                    color = Accent,
+                    modifier = Modifier
+                        .clickable(onClick = onOpenQueue)
+                        .background(Color(0xFF1C1C21), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                )
+            }
         }
         Spacer(Modifier.height(2.dp))
         Text(
-            text = state.error ?: "点封面喜欢 · 左右滑动切换",
+            text = state.error ?: "点封面喜欢 · 长按更多 · 左右滑动",
             fontSize = 9.sp,
             color = if (state.error != null) Color(0xFFFF6B6B) else Muted,
             textAlign = TextAlign.Center,
@@ -309,7 +359,7 @@ private fun PlayerPage(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onHintClick)
+                .clickable(onClick = onOpenActions)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }

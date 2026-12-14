@@ -75,6 +75,21 @@ class NcmRepository(private val prefs: Prefs) {
         refreshProfile()
     }
 
+    /**
+     * 邮箱 + 密码登录。
+     *
+     * 复用 Rust 的 `login` 方法：它看到 `phone` 为空就会走 `login_email`。
+     */
+    suspend fun loginEmail(email: String, password: String) {
+        val data = call("login") {
+            put("email", email.trim())
+            put("password", password)
+        }
+        requireOk(data)
+        syncCookie()
+        refreshProfile()
+    }
+
     /** 直接粘贴 cookie 登录 */
     suspend fun loginWithCookie(raw: String) {
         val cookie = raw.trim()
@@ -251,6 +266,21 @@ class NcmRepository(private val prefs: Prefs) {
         data.optJSONArray("hotComments")?.toComments(hot = true, into = result)
         data.optJSONArray("comments")?.toComments(hot = false, into = result)
         return result
+    }
+
+    /**
+     * 心动模式：以当前歌曲为种子，返回一批推荐歌曲。
+     *
+     * 需要所在歌单 id 做上下文，传 0 时接口常返回空数组。
+     */
+    suspend fun heartMode(songId: Long, playlistId: Long = 0L, count: Int = 20): List<Song> {
+        val data = call("heartMode") {
+            put("id", songId.toString())
+            put("playlistId", playlistId.toString())
+            put("count", count)
+        }
+        requireOk(data)
+        return data.optJSONArray("data")?.toSongs().orEmpty()
     }
 
     /** 歌手热门歌曲 */
@@ -450,6 +480,8 @@ private fun JSONObject.toSong(): Song {
         artist = artists.joinToString("/").ifBlank { "未知歌手" },
         album = album?.optString("name").orEmpty(),
         cover = album?.optString("picUrl").orEmpty(),
+        artistId = optJSONArray("ar")?.optJSONObject(0)?.optLong("id") ?: 0L,
+        albumId = album?.optLong("id") ?: 0L,
         durationMs = optLong("dt"),
         fee = optInt("fee"),
     )

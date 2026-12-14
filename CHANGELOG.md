@@ -3,9 +3,20 @@
 > 每个 Release 的正文只写**本次**改动（见 [RELEASE_NOTES.md](RELEASE_NOTES.md)），
 > 完整历史集中在这里。README 不记录更新内容。
 
-最新版本：**v1.7.0**
+最新版本：**v1.8.0**
 
 ---
+
+## v1.8.0 功能入口补齐：心动模式 / 长按面板 / 播放队列 / 听歌上报
+
+- 心动模式接入 UI（播放页「心动」+ 长按面板），后端 `/weapi/playmode/intelligence/list`
+- 长按歌曲面板：喜欢 / 心动模式 / 播放队列 / 歌手 / 专辑；首页、搜索、歌单页、播放页全部支持长按
+- 播放队列页：`PlayerHolder.playAt(index)` 直接跳位
+- `scrobble` 真正被调用：播放满 30 秒上报，修复「听歌排行不增长」
+- 邮箱登录入口（`login_email` 早已实现，登录页现在可切过去）
+- 搜索兜底 `/weapi/search/get`、登录态兜底 `isLoggedIn`
+- 封面加载失败/加载中显示音符占位
+- 删除被三段式播放页取代的 PlayerScreen / CommentsScreen / LyricsScreen
 
 ## v1.7.0 云盘 / 分类搜索 / 歌手专辑页 / 最近播放
 

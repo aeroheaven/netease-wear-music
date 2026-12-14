@@ -99,6 +99,8 @@ fun RemoteImage(
     circle: Boolean = false,
     /** 请求的边长（px）；按展示尺寸 × 密度给，别小于实际像素 */
     requestPx: Int = 480,
+    /** 占位图标边长；图片没回来时不至于是一块死黑 */
+    placeholder: Dp = 16.dp,
 ) {
     var bitmap by remember(url, requestPx) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(url, requestPx) {
@@ -106,12 +108,20 @@ fun RemoteImage(
     }
     val shape = if (circle) CircleShape else RoundedCornerShape(corner)
     Box(
-        modifier.clip(shape).background(Color(0xFF232327)),
+        modifier = modifier.clip(shape).background(Color(0xFF232327)),
         contentAlignment = Alignment.Center,
     ) {
-        bitmap?.let {
+        val image = bitmap
+        if (image == null) {
+            Icon(
+                imageVector = MiuixIcons.Music,
+                contentDescription = null,
+                tint = Color(0xFF3C3C44),
+                modifier = Modifier.size(placeholder),
+            )
+        } else {
             androidx.compose.foundation.Image(
-                bitmap = it,
+                bitmap = image,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
@@ -207,12 +217,19 @@ fun NavRow(
 
 /** 歌曲行 */
 @Composable
-fun SongRow(index: Int, song: Song, playing: Boolean, onClick: () -> Unit) {
+fun SongRow(
+    index: Int,
+    song: Song,
+    playing: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 12.dp,
         insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
         onClick = onClick,
+        onLongPress = onLongClick,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.width(16.dp), contentAlignment = Alignment.Center) {
@@ -268,15 +285,6 @@ fun EmptyBox(text: String, modifier: Modifier = Modifier) {
 
 /** 圆形封面占位 */
 @Composable
-fun CoverPlaceholder(size: Dp) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceLow),
-    )
-}
-
 fun formatDuration(ms: Long): String {
     if (ms <= 0) return "0:00"
     val totalSeconds = ms / 1000

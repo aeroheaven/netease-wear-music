@@ -77,6 +77,8 @@ fun SearchScreen(
     onOpenPlaylist: (Playlist) -> Unit = {},
     onOpenArtist: (Artist) -> Unit = {},
     onOpenAlbum: (Album) -> Unit = {},
+    /** 长按歌曲弹出操作面板 */
+    onLongPressSong: (Song) -> Unit = {},
 ) {
     val empty = songs.isEmpty() && playlists.isEmpty() && artists.isEmpty() && albums.isEmpty()
 
@@ -164,6 +166,7 @@ fun SearchScreen(
                             song = song,
                             playing = song.id == currentSongId,
                             onClick = { onPlay(song) },
+                            onLongClick = { onLongPressSong(song) },
                         )
                     }
 
