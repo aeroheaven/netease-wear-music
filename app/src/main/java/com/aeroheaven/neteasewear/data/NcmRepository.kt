@@ -169,7 +169,7 @@ class NcmRepository(private val prefs: Prefs) {
         val meta = Playlist(
             id = playlist.optLong("id"),
             name = playlist.optString("name", "歌单"),
-            cover = playlist.optString("coverImgUrl"),
+            cover = playlist.optString("coverImgUrl").ifBlank { playlist.optString("picUrl") },
             trackCount = playlist.optInt("trackCount"),
             creator = playlist.optJSONObject("creator")?.optString("nickname").orEmpty(),
         )
@@ -270,8 +270,16 @@ private fun JSONArray.toPlaylists(): List<Playlist> = buildList {
             Playlist(
                 id = item.optLong("id"),
                 name = item.optString("name", "未命名歌单"),
-                cover = item.optString("coverImgUrl"),
-                trackCount = item.optInt("trackCount"),
+                // 字段名随接口不同：
+                //   推荐歌单 /weapi/v1/discovery/recommend/resource → picUrl
+                //   用户歌单 /weapi/user/playlist                   → coverImgUrl
+                //   歌单详情 /api/v6/playlist/detail                → coverImgUrl
+                cover = item.optString("coverImgUrl")
+                    .ifBlank { item.optString("picUrl") }
+                    .ifBlank { item.optString("coverUrl") },
+                trackCount = item.optInt("trackCount").takeIf { it > 0 }
+                    ?: item.optInt("playCount").takeIf { it > 0 }
+                    ?: 0,
                 creator = item.optJSONObject("creator")?.optString("nickname").orEmpty(),
             ),
         )
