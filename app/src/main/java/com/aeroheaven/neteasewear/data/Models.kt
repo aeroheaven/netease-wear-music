@@ -42,4 +42,12 @@ data class Comment(
     val liked: Boolean = false,
 )
 
+/** 歌词：原文 + 翻译（网易云 `lrc` / `tlyric`） */
+data class Lyric(
+    val lrc: String,
+    val translation: String = "",
+) {
+    val hasTranslation: Boolean get() = translation.isNotBlank()
+}
+
 class NcmException(message: String) : Exception(message)

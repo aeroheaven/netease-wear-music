@@ -56,6 +56,10 @@ fun SettingsScreen(
     onEdgeInsetChange: (Float) -> Unit,
     onOpenMyPlaylists: () -> Unit,
     onOpenTerms: () -> Unit,
+    playMode: String,
+    onCyclePlayMode: () -> Unit,
+    sleepRemainingMin: Int,
+    onCycleSleepTimer: () -> Unit,
     onLogout: () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
@@ -175,6 +179,24 @@ fun SettingsScreen(
                         color = Muted,
                     )
                 }
+            }
+
+            item {
+                NavRow(
+                    title = "播放模式",
+                    subtitle = playMode,
+                    leading = { Icon(MiuixIcons.Play, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    onClick = onCyclePlayMode,
+                )
+            }
+
+            item {
+                NavRow(
+                    title = "睡眠定时",
+                    subtitle = if (sleepRemainingMin <= 0) "关闭" else "剩余 $sleepRemainingMin 分钟",
+                    leading = { Icon(MiuixIcons.Theme, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    onClick = onCycleSleepTimer,
+                )
             }
 
             item {

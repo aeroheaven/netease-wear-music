@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
@@ -21,6 +22,16 @@ import kotlinx.coroutines.flow.asStateFlow
  * 通过 [MediaController] 连接到 [PlaybackService]，界面只依赖 [StateFlow]，
  * 因此退到后台、重新进前台时播放状态不会丢。
  */
+/** 播放模式：顺序 / 单曲循环 / 列表循环 / 随机 */
+enum class PlayMode(val label: String) {
+    Sequence("顺序"),
+    RepeatOne("单曲"),
+    RepeatAll("列表"),
+    Shuffle("随机");
+
+    fun next(): PlayMode = entries[(ordinal + 1) % entries.size]
+}
+
 object PlayerHolder {
 
     data class State(
@@ -30,6 +41,7 @@ object PlayerHolder {
         val positionMs: Long = 0L,
         val durationMs: Long = 0L,
         val queue: List<Song> = emptyList(),
+        val playMode: PlayMode = PlayMode.Sequence,
         val error: String? = null,
     ) {
         val current: Song? get() = queue.getOrNull(index)
@@ -37,6 +49,9 @@ object PlayerHolder {
 
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
+
+    /** 控制器还没连上时先记住期望的模式，连上后立即应用 */
+    private var desiredMode: PlayMode = PlayMode.Sequence
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -51,6 +66,7 @@ object PlayerHolder {
             {
                 controller = runCatching { pending.get() }.getOrNull()
                 _state.value = _state.value.copy(connected = controller != null)
+                setPlayMode(desiredMode)
                 refresh()
             },
             ContextCompat.getMainExecutor(context),
@@ -143,6 +159,28 @@ object PlayerHolder {
     fun seekTo(positionMs: Long) {
         controller?.seekTo(positionMs.coerceAtLeast(0L))
         refresh()
+    }
+
+    /** 设置播放模式（会同步到 MediaSession，通知栏/表盘卡片也一致） */
+    fun setPlayMode(mode: PlayMode) {
+        desiredMode = mode
+        val mediaController = controller
+        if (mediaController != null) {
+            mediaController.shuffleModeEnabled = mode == PlayMode.Shuffle
+            mediaController.repeatMode = when (mode) {
+                PlayMode.RepeatOne -> Player.REPEAT_MODE_ONE
+                PlayMode.Sequence -> Player.REPEAT_MODE_OFF
+                PlayMode.RepeatAll, PlayMode.Shuffle -> Player.REPEAT_MODE_ALL
+            }
+        }
+        _state.value = _state.value.copy(playMode = mode)
+        refresh()
+    }
+
+    fun cyclePlayMode(): PlayMode {
+        val mode = _state.value.playMode.next()
+        setPlayMode(mode)
+        return mode
     }
 
     /** 播放进度轮询（界面里按需调用） */

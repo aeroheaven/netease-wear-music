@@ -218,10 +218,13 @@ class NcmRepository(private val prefs: Prefs) {
         return result
     }
 
-    suspend fun lyric(id: Long): String {
+    suspend fun lyric(id: Long): Lyric {
         val data = call("lyric") { put("id", id.toString()) }
         requireOk(data)
-        return data.optJSONObject("lrc")?.optString("lyric").orEmpty()
+        return Lyric(
+            lrc = data.optJSONObject("lrc")?.optString("lyric").orEmpty(),
+            translation = data.optJSONObject("tlyric")?.optString("lyric").orEmpty(),
+        )
     }
 
     suspend fun like(id: Long, like: Boolean) {

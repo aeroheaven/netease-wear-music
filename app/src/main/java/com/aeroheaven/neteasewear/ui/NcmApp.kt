@@ -26,6 +26,7 @@ import com.aeroheaven.neteasewear.data.NcmRepository
 import com.aeroheaven.neteasewear.data.Playlist
 import com.aeroheaven.neteasewear.data.Prefs
 import com.aeroheaven.neteasewear.data.Song
+import com.aeroheaven.neteasewear.player.PlayMode
 import com.aeroheaven.neteasewear.player.PlayerHolder
 import com.aeroheaven.neteasewear.ui.components.BottomBar
 import com.aeroheaven.neteasewear.ui.components.LoadingBox
@@ -148,7 +149,11 @@ fun NcmApp(
 
     // 歌词
     var lyric by remember { mutableStateOf<String?>(null) }
+    var lyricTrans by remember { mutableStateOf<String?>(null) }
     var lyricLoading by remember { mutableStateOf(false) }
+
+    // 睡眠定时：0 表示关闭
+    var sleepUntil by remember { mutableStateOf(0L) }
 
     // 评论楼层（某条评论的回复）
     var floor by remember { mutableStateOf<List<Comment>>(emptyList()) }
@@ -170,6 +175,20 @@ fun NcmApp(
         while (true) {
             PlayerHolder.refresh()
             delay(600)
+        }
+    }
+
+    // 睡眠定时：到点暂停
+    LaunchedEffect(sleepUntil) {
+        if (sleepUntil <= 0L) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(1_000)
+            if (System.currentTimeMillis() >= sleepUntil) {
+                if (PlayerHolder.state.value.playing) PlayerHolder.toggle()
+                sleepUntil = 0L
+                toast("睡眠定时结束，已暂停")
+                break
+            }
         }
     }
 
@@ -256,6 +275,9 @@ fun NcmApp(
             return@LaunchedEffect
         }
         booting = true
+        PlayerHolder.setPlayMode(
+            runCatching { PlayMode.valueOf(prefs.playMode) }.getOrDefault(PlayMode.Sequence),
+        )
         loggedIn = runCatching { repo.init() }.getOrDefault(false)
         if (loggedIn) {
             runCatching { repo.refreshProfile() }
@@ -302,6 +324,7 @@ fun NcmApp(
     /** 打开播放页时一次拉齐歌词与评论（左右滑动即可看到） */
     fun loadNowPlaying(songId: Long) {
         lyric = null
+        lyricTrans = null
         lyricLoading = true
         comments = emptyList()
         commentsError = null
@@ -310,8 +333,14 @@ fun NcmApp(
         floor = emptyList()
         scope.launch {
             runCatching { repo.lyric(songId) }
-                .onSuccess { lyric = it }
-                .onFailure { lyric = null }
+                .onSuccess { result ->
+                    lyric = result.lrc
+                    lyricTrans = result.translation.takeIf { text -> text.isNotBlank() }
+                }
+                .onFailure {
+                    lyric = null
+                    lyricTrans = null
+                }
             lyricLoading = false
         }
         scope.launch {
@@ -467,6 +496,29 @@ fun NcmApp(
                     nav.push(Screen.MyPlaylists)
                 },
                 onOpenTerms = { showingTerms = true },
+                playMode = playerState.playMode.label,
+                onCyclePlayMode = {
+                    val mode = PlayerHolder.cyclePlayMode()
+                    prefs.playMode = mode.name
+                    toast("播放模式：${mode.label}")
+                },
+                sleepRemainingMin = if (sleepUntil <= 0L) {
+                    0
+                } else {
+                    ((sleepUntil - System.currentTimeMillis()) / 60_000L).toInt().coerceAtLeast(1)
+                },
+                onCycleSleepTimer = {
+                    val options = listOf(0, 15, 30, 60, 90)
+                    val current = if (sleepUntil <= 0L) {
+                        0
+                    } else {
+                        ((sleepUntil - System.currentTimeMillis()) / 60_000L).toInt()
+                            .let { left -> options.minByOrNull { kotlin.math.abs(it - left) } ?: 0 }
+                    }
+                    val next = options[(options.indexOf(current).takeIf { it >= 0 }?.plus(1) ?: 0) % options.size]
+                    sleepUntil = if (next == 0) 0L else System.currentTimeMillis() + next * 60_000L
+                    toast(if (next == 0) "睡眠定时已关闭" else "睡眠定时 ${next} 分钟")
+                },
                 onQualityChange = {
                     quality = it
                     prefs.quality = it
@@ -529,6 +581,7 @@ fun NcmApp(
                 NowPlayingScreen(
                     state = playerState,
                     lyric = lyric,
+                    lyricTrans = lyricTrans,
                     lyricLoading = lyricLoading,
                     comments = comments,
                     commentsLoading = commentsLoading,
@@ -553,6 +606,11 @@ fun NcmApp(
                                     .onFailure { toast(it.message ?: "操作失败") }
                             }
                         }
+                    },
+                    onCyclePlayMode = {
+                        val mode = PlayerHolder.cyclePlayMode()
+                        prefs.playMode = mode.name
+                        toast("播放模式：${mode.label}")
                     },
                     onReloadComments = {
                         playerState.current?.let { loadNowPlaying(it.id) }

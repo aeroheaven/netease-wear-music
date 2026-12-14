@@ -48,6 +48,11 @@ class Prefs(context: Context) {
         get() = sp.getFloat(KEY_EDGE, 8f).coerceIn(0f, 24f)
         set(value) = sp.edit { putFloat(KEY_EDGE, value.coerceIn(0f, 24f)) }
 
+    /** 播放模式：sequence / repeatOne / repeatAll / shuffle */
+    var playMode: String
+        get() = sp.getString(KEY_PLAY_MODE, "sequence") ?: "sequence"
+        set(value) = sp.edit { putString(KEY_PLAY_MODE, value) }
+
     /** 已同意的使用协议版本；低于 [TERMS_VERSION] 时启动会先要求同意 */
     var termsVersion: Int
         get() = sp.getInt(KEY_TERMS, 0)
@@ -67,6 +72,7 @@ class Prefs(context: Context) {
         private const val KEY_AUTO_FIT = "auto_fit"
         private const val KEY_EDGE = "edge_inset"
         private const val KEY_TERMS = "terms_version"
+        private const val KEY_PLAY_MODE = "play_mode"
 
         /** 协议版本：改这里就会让所有用户重新确认一次 */
         const val TERMS_VERSION = 1
