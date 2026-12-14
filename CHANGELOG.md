@@ -1,0 +1,83 @@
+# 变更记录 · Changelog
+
+> 每个 Release 的正文只写**本次**改动（见 [RELEASE_NOTES.md](RELEASE_NOTES.md)），
+> 完整历史集中在这里。README 不记录更新内容。
+
+最新版本：**v1.5.3**
+
+---
+
+## v1.5.3 单一暗色主题 / 修文字看不见
+
+- **不再跟随系统日间夜间**：主题父类从 `Theme.DeviceDefault` 改为 `Theme.Material.NoActionBar`，
+  并关闭 `forceDarkAllowed`，只保留一套暗色
+- **修「文字莫名其妙消失」**：Miuix 暗色默认值里 `onSurfaceContainerHigh = #666666`、
+  `onSecondaryContainer = #7C7C7C`、`onSurfaceContainerVariant = #737373`，
+  配近黑容器等于深灰压深灰。现在把 `on*` 全部显式设为白色系
+- 正文统一黑底白字；次要说明文字用 `#9A9AA2`（对纯黑约 6.7:1）
+- 评论区用户名用淡蓝 `#7FB6FF` 区分，正文纯白
+
+## v1.5.2 使用协议（启动需同意）
+
+- 新增 [TERMS.md](TERMS.md) 完整使用协议与免责声明
+- **首次启动／协议版本升级后，必须先同意才能使用**：不同意直接退出应用
+- 同意状态记录在本地（`Prefs.termsVersion`），改 `Prefs.TERMS_VERSION` 即可让全部用户重新确认
+- 未同意前**不会发出任何网络请求**
+- 「我的 → 使用协议」可随时回看（只读）
+- 协议要点：AI 生成代码、非官方无授权、不含任何音乐内容、账号风控/封号风险自担、
+  Cookie 明文存本地、无担保、责任限制、禁止商用与转售、与 GPL-3.0 的关系
+
+## v1.5.1 评论点赞改成开关
+
+- 评论点赞改为**点一次赞、再点一次取消**（`Comment` 新增 `liked` 字段，读接口返回的 `liked`）
+- 已赞的评论在列表里显示「已赞 N」并高亮，进面板后按钮文字变成「取消赞」
+
+## v1.5.0 播放页重做
+
+- **播放页三段式**：`HorizontalPager`，左右滑动在「播放 / 歌词 / 评论」之间切换，顶部三个小圆点显示当前位置
+- **封面和控制按钮放大**：封面 64dp → 104dp，主播放键做成 60dp 圆形按钮（图标 32dp），上一首/下一首 30dp
+- **歌词可点击跳转**：点任意一句直接把进度 seek 到该句时间戳（当前句高亮 13sp）
+- **评论支持互动**：点赞、回复、查看该条评论的回复楼层、发表新评论；回复框用 Miuix `TextField`
+- 进播放页自动预拉歌词与评论，换歌自动刷新
+- 新增 Rust 接口：`commentLike` / `commentAdd` / `commentReply` / `commentDelete` / `commentFloor`
+  （路径对照 NeteaseCloudMusicApi 的 `module/comment*.js`，`threadId` 为 `R_SO_4_<songId>`）
+
+## v1.4.1 修复
+
+- **首页推荐歌单没有图片**：`/weapi/v1/discovery/recommend/resource` 返回的封面字段是 `picUrl`，而用户歌单/歌单详情返回的是 `coverImgUrl`。之前只读 `coverImgUrl`，导致首页「推荐歌单」卡片全部无图。现已兼容 `coverImgUrl → picUrl → coverUrl`，并在 `trackCount` 缺失时回退 `playCount`。
+
+## v1.4.0 修复
+
+- **音乐无法播放**：根因是 targetSdk 36 默认禁止明文流量，而网易云音频直链是 `http://m10.music.126.net/...`。已放行 cleartext 并新增 `network_security_config.xml`；播放器改用 `DefaultHttpDataSource` 补齐 UA / Referer / Cookie（缺这些会被 CDN 判 403）。
+- **歌单 / 封面图片不显示**：图片下载从 `URL.openStream()` 改为走 Rust 的 `fetchBytes`，可访问 http 直链、带 UA/Referer/Cookie；系统栈仅作兜底。
+- **看不到自己的收藏**：两个独立原因——
+  1. 代码里有 `userPlaylists()` 但没有任何界面入口，已新增「我的 → 我的收藏」和首页「我的歌单」页签（空态可点击重试）；
+  2. `user_id()` 误把登录 token `MUSIC_U` 当 uid 返回，用它请求歌单接口只会拿到空列表。已改为读 cookie 的 `userId`，并在 `account()` 成功时回填，`PERSISTED` 补上 `userId` 防重启丢失。
+- **网络请求内置根证书**：Rust 侧显式使用 `rustls-tls-webpki-roots`（内置 Mozilla 根证书），不依赖设备系统信任库——魔改 ROM 上系统 CA 常被删减或过期。
+
+## v1.3.0 手表实机适配
+
+- 按屏幕短边等比自适应（`fitScale = 短边dp / 227`，0.8~2.2），解决界面缩在屏宽 63% 的问题
+- 移除 manifest 里的 `configChanges="density"`：之前系统按旧密度渲染再整屏拉伸，看着发虚
+- 缩放 `LocalDensity`（dp 与 sp 同步），不是位图拉伸
+- 新增边缘留白 `LocalEdgeInset`（0~24dp，默认 8）给四角 R 角让位
+- 识别圆屏 / 方屏（`SCREENLAYOUT_ROUND_MASK`）
+- `uses-feature watch required=false` + `supports-screens anyDensity=true`
+- 封面按展示尺寸请求对应像素，不再统一 `200y200` 放大
+
+## v1.2.0 固定签名
+
+- 使用固定的 keystore 签名（`44:88:E5:CA…`），此后各版本可直接覆盖安装
+- CI 支持从 Secrets 解码签名密钥，未配置时回退仓库内 keystore
+
+## v1.1.0 扫码 + 后台播放
+
+- 新增扫码登录（`qrCreate` / `qrCheck`，801/802/803 轮询）
+- Media3 `MediaSessionService` 前台服务：熄屏/退出应用继续播放，出现在系统媒体控制与表盘卡片
+- `setWakeMode(WAKE_MODE_NETWORK)`、音频焦点让出、拔耳机自动暂停
+
+## v1.0.0 首个可用版本
+
+- 登录（短信验证码走穿戴端 eapi、Cookie 粘贴）
+- 首页（每日推荐 / 榜单 / 推荐歌单 / 热播）、歌单详情、搜索、播放、歌词、评论
+- Rust 核心：weapi / 穿戴端 eapi 加密、Cookie 会话、JNI 单入口

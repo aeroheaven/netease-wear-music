@@ -181,17 +181,21 @@ jobs:
           V="${{ steps.ver.outputs.version }}"
           APK="${{ steps.ver.outputs.apk }}"
           SHA="${{ steps.ver.outputs.sha256 }}"
-          NOTES="自动构建发布。
-
-          - 提交：${{ github.sha }}
-          - 版本：${V}（versionCode 见 app/build.gradle.kts）
-          - SHA256：${SHA}
-
-          签名固定，可直接覆盖安装旧版本。"
-          # 仓库里若写了 RELEASE_NOTES.md，拼在自动摘要后面作为正文
+          # Release 正文只写「本次」更新内容：直接取 RELEASE_NOTES.md，
+          # 历史版本放在 CHANGELOG.md 里，不进 Release 正文。
           if [ -f RELEASE_NOTES.md ]; then
-            NOTES="$(printf '%s\n\n%s' "$NOTES" "$(cat RELEASE_NOTES.md)")"
+            BODY="$(cat RELEASE_NOTES.md)"
+          else
+            BODY="本版本无更新说明。"
           fi
+          NOTES="$BODY
+
+          ---
+          - 提交：${{ github.sha }}
+          - versionCode 见 app/build.gradle.kts
+          - SHA256：${SHA}
+          - 完整历史：CHANGELOG.md
+          - 签名固定，可直接覆盖安装旧版本"
 
           # 已有同名 Release 时不重复创建，只把资产更新为本次构建产物（覆盖式，保持与 main 一致）
           if gh release view "v${V}" >/dev/null 2>&1; then

@@ -110,7 +110,6 @@ fun NcmTheme(
             onSurfaceVariantActions = Color(0xFF9C9CA4),
             surfaceContainer = SurfaceLow,
             onSurfaceContainer = Color.White,
-            surfaceContainerVariant = Color(0xFF23232A),
             onSurfaceContainerVariant = Color(0xFFC8C8CF),
             surfaceContainerHigh = Color(0xFF1C1C21),
             onSurfaceContainerHigh = Color(0xFFEDEDF0),

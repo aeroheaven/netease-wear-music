@@ -151,14 +151,13 @@ adb install -r app-debug.apk
 - `supports-screens anyDensity=true` + `uses-feature watch required=false`：兼容不声明 watch feature、密度上报异常的表盘
 - 封面图按显示尺寸 × 密度请求对应像素（不再统一 `200y200` 后本地放大）
 
-## 版本
+## 版本与变更
 
-| 版本 | 说明 |
-|---|---|
-| v1.0.0 | 首个可用版本：登录 / 首页 / 歌单 / 播放 / 歌词 / 搜索 |
-| v1.1.0 | 补扫码登录，后台播放（Media3 前台服务 + MediaSession） |
-| v1.2.0 | 固定签名密钥，支持覆盖升级 |
-| v1.3.0 | 真机适配：等比自适应放大、修复渲染发虚、R 角边缘留白可调 |
+更新内容不写在本 README 里：
+
+- **历史变更** → [CHANGELOG.md](CHANGELOG.md)
+- **本次发布内容** → [RELEASE_NOTES.md](RELEASE_NOTES.md)（也是每个 Release 的正文）
+- **下载** → [Releases](../../releases)
 
 签名指纹（各版本一致，可直接覆盖安装）：
 
