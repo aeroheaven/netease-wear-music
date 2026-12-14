@@ -69,11 +69,13 @@ import top.yukonga.miuix.kmp.icon.extended.Pause
 import top.yukonga.miuix.kmp.icon.extended.Play
 
 // 播放页第 3 屏：评论（点赞 / 回复 / 楼层 / 删除 / 分页）
+//
+// 入口函数是 internal（NowPlayingScreen 在别的文件里调用它），页内私有组件保持 private
 
 /* ------------------------------------------------------------------ 第 3 页：评论 */
 
 @Composable
-private fun CommentsPage(
+internal fun CommentsPage(
     comments: List<Comment>,
     loading: Boolean,
     error: String?,

@@ -69,12 +69,14 @@ import top.yukonga.miuix.kmp.icon.extended.Pause
 import top.yukonga.miuix.kmp.icon.extended.Play
 
 // 播放页第 1 屏：大封面 + 控制按钮 + 底部胶囊入口
+//
+// 入口函数是 internal（NowPlayingScreen 在别的文件里调用它），页内私有组件保持 private
 
 /* ------------------------------------------------------------------ 第 1 页：播放 */
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PlayerPage(
+internal fun PlayerPage(
     state: PlayerHolder.State,
     edge: Dp,
     onToggle: () -> Unit,

@@ -69,11 +69,13 @@ import top.yukonga.miuix.kmp.icon.extended.Pause
 import top.yukonga.miuix.kmp.icon.extended.Play
 
 // 播放页第 2 屏：歌词（点击跳进度、译文就近对齐）
+//
+// 入口函数是 internal（NowPlayingScreen 在别的文件里调用它），页内私有组件保持 private
 
 /* ------------------------------------------------------------------ 第 2 页：歌词 */
 
 @Composable
-private fun LyricsPage(
+internal fun LyricsPage(
     lyric: String?,
     lyricTrans: String?,
     /** 接口是否返回了译文（没译文时给一句说明，而不是让人以为加载失败） */
