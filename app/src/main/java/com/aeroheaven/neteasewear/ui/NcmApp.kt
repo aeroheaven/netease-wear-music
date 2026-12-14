@@ -764,6 +764,7 @@ fun NcmApp(
                         nav.push(Screen.Player)
                     }
                 },
+                onLongPress = { song -> actionSong = song },
             )
 
             Screen.Player -> {
