@@ -43,6 +43,7 @@ fun SongActionSheet(
     song: Song,
     /** 当前队列长度；0 表示没有队列可看 */
     queueSize: Int,
+    liked: Boolean,
     onLike: () -> Unit,
     onHeartMode: () -> Unit,
     onOpenQueue: (() -> Unit)?,
@@ -95,9 +96,9 @@ fun SongActionSheet(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "喜欢",
+                        text = if (liked) "取消喜欢" else "喜欢",
                         fontSize = 13.sp,
-                        color = Accent,
+                        color = if (liked) Color(0xFFFF6B7A) else Accent,
                         modifier = Modifier.actionRow().clickable(onClick = onLike),
                     )
                     Text(

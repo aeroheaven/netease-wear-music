@@ -106,7 +106,19 @@ jobs:
       - name: Build APK
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          # GitHub Runner 到 Maven / dl.google.com 偶发抽风（Could not resolve ...），
+          # 这类失败和代码无关，重试两次基本就能过，避免整条流水线白跑
+          attempt=0
+          until [ $attempt -ge 3 ]; do
+            attempt=$((attempt + 1))
+            echo "== 第 $attempt 次尝试 =="
+            if ./gradlew :app:assembleDebug --no-daemon --stacktrace; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "连续 3 次构建失败"
+          exit 1
 
       - name: Verify signature
         run: |

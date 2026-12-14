@@ -172,6 +172,7 @@ fn dispatch(method: &str, args: &Value) -> String {
             )?,
             "recommendSongs" => client.recommend_songs()?,
             "recommendPlaylists" => client.recommend_playlists()?,
+            "likedSongs" => client.liked_songs(&s("uid"))?,
             "like" => client.like(&s("id"), args.get("like").and_then(Value::as_bool).unwrap_or(true))?,
             "scrobble" => client.scrobble(
                 &s("id"),

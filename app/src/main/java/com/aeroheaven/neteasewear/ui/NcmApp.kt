@@ -122,6 +122,8 @@ fun NcmApp(
     var actionSong by remember { mutableStateOf<Song?>(null) }
     /** 当前歌曲列表来自哪个歌单，心动模式需要它 */
     var currentPlaylistId by remember { mutableStateOf(0L) }
+    /** 「我喜欢的音乐」的 songId，用来在播放页/面板显示红心状态 */
+    var likedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
     val playerState by PlayerHolder.state.collectAsState()
 
@@ -218,6 +220,10 @@ fun NcmApp(
         if (myPlaylists.isNotEmpty() && !force) return
         mineLoading = true
         mineError = null
+        scope.launch {
+            // 红心列表单独拉，失败不影响歌单
+            runCatching { repo.likedIds() }.onSuccess { likedIds = it }
+        }
         scope.launch {
             if (prefs.uid.isBlank()) {
                 runCatching { repo.refreshProfile() }
@@ -358,12 +364,20 @@ fun NcmApp(
         }
     }
 
-    /** 面板里的「喜欢」：加入「我喜欢的音乐」红心歌单 */
-    fun likeFromSheet(song: Song) {
+    /** 红心开关：播放页封面/芯片、长按面板共用一套逻辑 */
+    fun toggleLikeSong(song: Song?) {
         actionSong = null
+        if (song == null) {
+            toast("还没有播放中的歌曲")
+            return
+        }
+        val nowLiked = song.id in likedIds
         scope.launch {
-            runCatching { repo.like(song.id, true) }
-                .onSuccess { toast("已添加到我喜欢的音乐") }
+            runCatching { repo.like(song.id, !nowLiked) }
+                .onSuccess {
+                    likedIds = if (nowLiked) likedIds - song.id else likedIds + song.id
+                    toast(if (nowLiked) "已取消喜欢" else "已加入我喜欢的音乐")
+                }
                 .onFailure { toast(it.message ?: "操作失败") }
         }
     }
@@ -547,6 +561,8 @@ fun NcmApp(
                 onLogout = {
                     scope.launch {
                         repo.logout()
+                        PlayerHolder.stopAll()
+                        prefs.qualityApplied = ""
                         loggedIn = false
                         nav.reset(Screen.Login)
                     }
@@ -637,18 +653,8 @@ fun NcmApp(
                     onNext = { PlayerHolder.next() },
                     onPrevious = { PlayerHolder.previous() },
                     onSeek = { PlayerHolder.seekTo(it) },
-                    onLikeSong = {
-                        val current = playerState.current
-                        if (current == null) {
-                            toast("还没有播放中的歌曲")
-                        } else {
-                            scope.launch {
-                                runCatching { repo.like(current.id, true) }
-                                    .onSuccess { toast("已添加到我喜欢的音乐") }
-                                    .onFailure { toast(it.message ?: "操作失败") }
-                            }
-                        }
-                    },
+                    liked = playerState.current?.id?.let { it in likedIds } == true,
+                    onLikeSong = { toggleLikeSong(playerState.current) },
                     onCyclePlayMode = {
                         val mode = PlayerHolder.cyclePlayMode()
                         prefs.playMode = mode.name
@@ -728,7 +734,8 @@ fun NcmApp(
             SongActionSheet(
                 song = song,
                 queueSize = playerState.queue.size,
-                onLike = { likeFromSheet(song) },
+                liked = song.id in likedIds,
+                onLike = { toggleLikeSong(song) },
                 onHeartMode = { startHeartMode(song) },
                 onOpenQueue = {
                     actionSong = null

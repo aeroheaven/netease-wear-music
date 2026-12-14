@@ -287,6 +287,30 @@ class NcmRepository(private val prefs: Prefs) {
      *
      * @return 热门评论在前（[Comment.hot] = true），随后是最新评论
      */
+    /**
+     * 「我喜欢的音乐」的 songId 集合。
+     *
+     * 接口在不同版本里返回 `ids:[...]` 或 `songs:[{id:...}]`，两种都认。
+     * 失败时抛异常，由调用方决定是否保留旧数据。
+     */
+    suspend fun likedIds(uid: String = prefs.uid): Set<Long> {
+        val data = call("likedSongs") { put("uid", uid) }
+        requireOk(data)
+        val fromIds = data.optJSONArray("ids")?.let { array ->
+            (0 until array.length()).mapNotNull { i ->
+                when (val value = array.opt(i)) {
+                    is Number -> value.toLong()
+                    else -> value?.toString()?.toLongOrNull()
+                }
+            }
+        }.orEmpty()
+        if (fromIds.isNotEmpty()) return fromIds.toSet()
+        val songs = data.optJSONArray("songs") ?: return emptySet()
+        return (0 until songs.length())
+            .mapNotNull { songs.optJSONObject(it)?.optLong("id")?.takeIf { id -> id > 0L } }
+            .toSet()
+    }
+
     suspend fun comments(songId: Long, offset: Int = 0, limit: Int = 30): List<Comment> {
         val data = call("comments") {
             put("id", songId.toString())

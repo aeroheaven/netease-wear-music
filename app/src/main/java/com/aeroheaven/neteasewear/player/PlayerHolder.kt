@@ -266,6 +266,27 @@ object PlayerHolder {
         }
     }
 
+    /**
+     * 清空队列并停下（退出登录时用）。
+     *
+     * 不清的话通知栏还能继续播上一账号的歌，而且地址是旧 cookie 签发的，
+     * 表现为「退出登录后还能听一会儿，然后莫名卡住」。
+     */
+    fun stopAll() {
+        controller?.let {
+            it.pause()
+            it.clearMediaItems()
+        }
+        _state.value = _state.value.copy(
+            queue = emptyList(),
+            index = -1,
+            playing = false,
+            positionMs = 0L,
+            durationMs = 0L,
+            error = null,
+        )
+    }
+
     fun clearError() {
         _state.value = _state.value.copy(error = null)
     }

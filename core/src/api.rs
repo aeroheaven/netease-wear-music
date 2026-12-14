@@ -690,6 +690,24 @@ impl NcmClient {
         self.weapi("/weapi/radio/like", params)
     }
 
+    /// 我喜欢的音乐 id 列表（`/weapi/like/list`）。
+    ///
+    /// uid 传空时用 cookie 里的 userId 兜底。返回结构不同版本不一致，
+    /// 这里原样返回，由 Kotlin 侧兼容 `ids` / `songs[].id` 两种形态。
+    pub fn liked_songs(&mut self, uid: &str) -> Result<Value> {
+        let uid = {
+            let raw = uid.trim();
+            if raw.is_empty() || raw == "0" {
+                self.cookie.user_id().unwrap_or_default()
+            } else {
+                raw.to_string()
+            }
+        };
+        let mut params = Map::new();
+        params.insert("uid".to_string(), json!(uid));
+        self.weapi("/weapi/like/list", params)
+    }
+
     /// 上报播放记录（用于“听歌足迹”）
     pub fn scrobble(&mut self, id: &str, source_id: &str, time: u64) -> Result<Value> {
         let logs = json!([{

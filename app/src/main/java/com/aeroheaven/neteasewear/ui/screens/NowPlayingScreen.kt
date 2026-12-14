@@ -59,6 +59,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
+import top.yukonga.miuix.kmp.icon.extended.Favorites
+import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
 import top.yukonga.miuix.kmp.icon.extended.ChevronForward
 import top.yukonga.miuix.kmp.icon.extended.Pause
 import top.yukonga.miuix.kmp.icon.extended.Play
@@ -114,6 +116,8 @@ fun NowPlayingScreen(
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
     onLikeSong: () -> Unit,
+    /** 当前这首歌是否已在「我喜欢的音乐」里 */
+    liked: Boolean,
     onCyclePlayMode: () -> Unit,
     onReloadComments: () -> Unit,
     /** 接口是否返回了译文 */
@@ -143,6 +147,7 @@ fun NowPlayingScreen(
                     onPrevious = onPrevious,
                     onSeek = onSeek,
                     onLikeSong = onLikeSong,
+                    liked = liked,
                     onCyclePlayMode = onCyclePlayMode,
                     onOpenActions = onOpenActions,
                     onHeartMode = onHeartMode,
@@ -223,6 +228,7 @@ private fun PlayerPage(
     onPrevious: () -> Unit,
     onSeek: (Long) -> Unit,
     onLikeSong: () -> Unit,
+    liked: Boolean,
     onCyclePlayMode: () -> Unit,
     onOpenActions: () -> Unit,
     onHeartMode: () -> Unit,
@@ -247,7 +253,7 @@ private fun PlayerPage(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(10.dp))
-        // 单击=喜欢，长按=操作面板
+        // 单击=喜欢/取消喜欢，长按=操作面板
         Box(
             modifier = Modifier
                 .size(112.dp)
@@ -351,6 +357,23 @@ private fun PlayerPage(
                     .background(Color(0xFF1C1C21), RoundedCornerShape(8.dp))
                     .padding(horizontal = 7.dp, vertical = 3.dp),
             )
+            Spacer(Modifier.width(5.dp))
+            Row(
+                modifier = Modifier
+                    .clickable(onClick = onLikeSong)
+                    .background(Color(0xFF1C1C21), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = if (liked) MiuixIcons.FavoritesFill else MiuixIcons.Favorites,
+                    contentDescription = null,
+                    tint = if (liked) Color(0xFFFF6B7A) else Accent,
+                    modifier = Modifier.size(11.dp),
+                )
+                Spacer(Modifier.width(3.dp))
+                Text(text = if (liked) "已喜欢" else "喜欢", fontSize = 9.sp, color = if (liked) Color(0xFFFF6B7A) else Accent)
+            }
             Spacer(Modifier.width(5.dp))
             Text(
                 text = "心动",
