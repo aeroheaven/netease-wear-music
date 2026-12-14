@@ -78,19 +78,8 @@ fun NcmApp(
     var message by remember { mutableStateOf<String?>(null) }
 
     // 首页
-    var homeLoading by remember { mutableStateOf(false) }
-    var homeError by remember { mutableStateOf<String?>(null) }
-    var dailySongs by remember { mutableStateOf<List<Song>>(emptyList()) }
-    var hotSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
-    var homePlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
-
-    // 首页页签（推荐/我的歌单/榜单），提到这里以免进子页返回后重置
-    var homeTab by remember { mutableStateOf(0) }
-
-    // 我的收藏（用户自己的歌单）
-    var myPlaylists by remember { mutableStateOf<List<Playlist>>(emptyList()) }
-    var mineLoading by remember { mutableStateOf(false) }
-    var mineError by remember { mutableStateOf<String?>(null) }
+    // 首页数据（每日推荐 / 榜单 / 推荐歌单 / 我的收藏 / 红心）
+    val feed = remember { RecommendController(repo, prefs, scope) }
 
     // 歌单 / 榜单详情
     var songsTitle by remember { mutableStateOf("") }
@@ -122,8 +111,6 @@ fun NcmApp(
     var actionSong by remember { mutableStateOf<Song?>(null) }
     /** 当前歌曲列表来自哪个歌单，心动模式需要它 */
     var currentPlaylistId by remember { mutableStateOf(0L) }
-    /** 「我喜欢的音乐」的 songId，用来在播放页/面板显示红心状态 */
-    var likedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
     val playerState by PlayerHolder.state.collectAsState()
 
@@ -166,109 +153,6 @@ fun NcmApp(
 
     fun toast(text: String) {
         message = text
-    }
-
-    fun loadHome() {
-        homeLoading = true
-        homeError = null
-        scope.launch {
-            coroutineScope {
-                val daily = async { runCatching { repo.recommendSongs() }.getOrDefault(emptyList()) }
-                val hot = async {
-                    runCatching { repo.playlistDetail(RANKS.first().id).second }.getOrDefault(emptyList())
-                }
-                val rec = async { runCatching { repo.recommendPlaylists() }.getOrDefault(emptyList()) }
-                dailySongs = daily.await()
-                hotSongs = hot.await()
-                homePlaylists = rec.await()
-            }
-            if (dailySongs.isEmpty() && hotSongs.isEmpty() && homePlaylists.isEmpty()) {
-                homeError = "首页数据加载失败"
-            }
-            homeLoading = false
-        }
-    }
-
-    /** 加载「我的收藏」。uid 为空时先补一次 profile。 */
-    /** 打开最近播放（本机记录） */
-    fun openRecent() {
-        val list = prefs.recentList().mapNotNull { item ->
-            val id = item.optLong("id")
-            if (id == 0L) {
-                null
-            } else {
-                Song(
-                    id = id,
-                    name = item.optString("name", "未知歌曲"),
-                    artist = item.optString("artist").ifEmpty { "未知歌手" },
-                    album = item.optString("album"),
-                    cover = item.optString("cover"),
-                    durationMs = item.optLong("durationMs"),
-                )
-            }
-        }
-        songsTitle = "最近播放"
-        currentPlaylistId = 0L
-        songs = list
-        songsLoading = false
-        songsError = if (list.isEmpty()) "还没有播放记录" else null
-        nav.push(Screen.Songs)
-    }
-
-    fun loadMine(force: Boolean = false) {
-        if (mineLoading) return
-        if (myPlaylists.isNotEmpty() && !force) return
-        mineLoading = true
-        mineError = null
-        scope.launch {
-            // 红心列表单独拉，失败不影响歌单
-            runCatching { repo.likedIds() }.onSuccess { likedIds = it }
-        }
-        scope.launch {
-            if (prefs.uid.isBlank()) {
-                runCatching { repo.refreshProfile() }
-            }
-            runCatching { repo.userPlaylists() }
-                .onSuccess { myPlaylists = it }
-                .onFailure {
-                    mineError = it.message ?: "歌单加载失败"
-                    if (myPlaylists.isEmpty()) myPlaylists = emptyList()
-                }
-            mineLoading = false
-        }
-    }
-
-    // 未同意协议前不发任何网络请求；同意后这个 effect 会重跑
-    LaunchedEffect(termsAccepted) {
-        if (!termsAccepted) {
-            booting = false
-            return@LaunchedEffect
-        }
-        booting = true
-        if (!NcmBridge.isAvailable) {
-            booting = false
-            toast("Rust 核心没加载成功，这个 APK 可能缺本机 so")
-            return@LaunchedEffect
-        }
-        PlayerHolder.setPlayMode(
-            runCatching { PlayMode.valueOf(prefs.playMode) }.getOrDefault(PlayMode.Sequence),
-        )
-        loggedIn = runCatching { repo.init() }.getOrDefault(false)
-        if (!loggedIn && prefs.cookie.isNotBlank()) {
-            // init 解析失败时再用会话状态兜一次，避免明明登录却跳到登录页
-            loggedIn = runCatching { repo.isLoggedIn() }.getOrDefault(false)
-        }
-        if (loggedIn) {
-            runCatching { repo.refreshProfile() }
-            loadHome()
-            loadMine()
-        }
-        nav.reset(if (loggedIn) Screen.Home else Screen.Login)
-        booting = false
-    }
-
-    BackHandler(enabled = actionSong != null || nav.canGoBack) {
-        if (actionSong != null) actionSong = null else nav.pop()
     }
 
     fun loadSongs(
@@ -364,22 +248,14 @@ fun NcmApp(
         }
     }
 
-    /** 红心开关：播放页封面/芯片、长按面板共用一套逻辑 */
+    /** 红心开关：播放页封面/芯片、长按面板共用一套逻辑，状态存在 RecommendController */
     fun toggleLikeSong(song: Song?) {
         actionSong = null
         if (song == null) {
             toast("还没有播放中的歌曲")
             return
         }
-        val nowLiked = song.id in likedIds
-        scope.launch {
-            runCatching { repo.like(song.id, !nowLiked) }
-                .onSuccess {
-                    likedIds = if (nowLiked) likedIds - song.id else likedIds + song.id
-                    toast(if (nowLiked) "已取消喜欢" else "已加入我喜欢的音乐")
-                }
-                .onFailure { toast(it.message ?: "操作失败") }
-        }
+        feed.toggleLike(song, onDone = ::toast, onFail = ::toast)
     }
 
     fun openArtist(song: Song) {
@@ -436,19 +312,19 @@ fun NcmApp(
             Screen.Login -> LoginScreen(repo = repo) {
                 loggedIn = true
                 nav.reset(Screen.Home)
-                loadHome()
+                feed.loadHome()
             }
 
             Screen.Home -> HomeScreen(
                 nickname = prefs.nickname,
-                loading = homeLoading,
-                error = homeError,
-                dailySongs = dailySongs,
-                hotSongs = hotSongs,
-                playlists = homePlaylists,
-                myPlaylists = myPlaylists,
-                mineLoading = mineLoading,
-                mineError = mineError,
+                loading = feed.loading,
+                error = feed.error,
+                dailySongs = feed.dailySongs,
+                hotSongs = feed.hotSongs,
+                playlists = feed.playlists,
+                myPlaylists = feed.myPlaylists,
+                mineLoading = feed.mineLoading,
+                mineError = feed.mineError,
                 ranks = RANKS,
                 nowPlaying = playerState,
                 onOpenDaily = { loadSongs("每日推荐") { repo.recommendSongs() } },
@@ -462,12 +338,12 @@ fun NcmApp(
                     playlistsTitle = "推荐歌单"
                     nav.push(Screen.Playlists)
                 },
-                onReloadMine = { loadMine(force = true) },
-                tab = homeTab,
-                onTabChange = { homeTab = it },
-                onPlaySong = { song -> playSong(song, hotSongs.ifEmpty { dailySongs }) },
+                onReloadMine = { feed.loadMine(force = true) },
+                tab = feed.tab,
+                onTabChange = { feed.tab = it },
+                onPlaySong = { song -> playSong(song, feed.hotSongs.ifEmpty { feed.dailySongs }) },
                 onLongPressSong = { song -> actionSong = song },
-                onRetry = { loadHome() },
+                onRetry = { feed.loadHome() },
             )
 
             Screen.Search -> {
@@ -515,7 +391,7 @@ fun NcmApp(
                 screenWidthDp = screenWidthDp,
                 screenHeightDp = screenHeightDp,
                 onOpenMyPlaylists = {
-                    loadMine()
+                    feed.loadMine()
                     nav.push(Screen.MyPlaylists)
                 },
                 onOpenTerms = { showingTerms = true },
@@ -571,7 +447,7 @@ fun NcmApp(
 
             Screen.Playlists -> PlaylistListScreen(
                 title = playlistsTitle,
-                playlists = homePlaylists,
+                playlists = feed.playlists,
                 loading = false,
                 error = null,
                 onBack = { nav.pop() },
@@ -582,11 +458,11 @@ fun NcmApp(
 
             Screen.MyPlaylists -> PlaylistListScreen(
                 title = "我的收藏",
-                playlists = myPlaylists,
-                loading = mineLoading,
-                error = mineError,
+                playlists = feed.myPlaylists,
+                loading = feed.mineLoading,
+                error = feed.mineError,
                 emptyText = if (prefs.uid.isBlank()) "未取得 uid，下拉「我的」页重试登录同步" else "还没有收藏的歌单",
-                onRetry = { loadMine(force = true) },
+                onRetry = { feed.loadMine(force = true) },
                 onBack = { nav.pop() },
                 onOpen = { playlist ->
                     loadSongs(playlist.name, playlist.id) { repo.playlistDetail(playlist.id).second }
@@ -653,7 +529,7 @@ fun NcmApp(
                     onNext = { PlayerHolder.next() },
                     onPrevious = { PlayerHolder.previous() },
                     onSeek = { PlayerHolder.seekTo(it) },
-                    liked = playerState.current?.id?.let { it in likedIds } == true,
+                    liked = playerState.current?.id?.let { feed.isLiked(it) } == true,
                     onLikeSong = { toggleLikeSong(playerState.current) },
                     onCyclePlayMode = {
                         val mode = PlayerHolder.cyclePlayMode()
@@ -734,7 +610,7 @@ fun NcmApp(
             SongActionSheet(
                 song = song,
                 queueSize = playerState.queue.size,
-                liked = song.id in likedIds,
+                liked = feed.isLiked(song.id),
                 onLike = { toggleLikeSong(song) },
                 onHeartMode = { startHeartMode(song) },
                 onOpenQueue = {
@@ -749,7 +625,9 @@ fun NcmApp(
 
         message?.let { text ->
             Box(
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp + edgeInset.dp * 0.6f),
                 contentAlignment = Alignment.Center,
             ) {
                 Card(

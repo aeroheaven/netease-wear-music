@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aeroheaven.neteasewear.data.Song
 import com.aeroheaven.neteasewear.ui.Accent
+import com.aeroheaven.neteasewear.ui.LocalEdgeInset
 import com.aeroheaven.neteasewear.ui.components.Muted
 import com.aeroheaven.neteasewear.ui.components.RemoteImage
 import androidx.compose.foundation.layout.Row
@@ -51,6 +52,7 @@ fun SongActionSheet(
     onOpenAlbum: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
+    val edge = LocalEdgeInset.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -59,7 +61,10 @@ fun SongActionSheet(
         contentAlignment = Alignment.BottomCenter,
     ) {
         Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                // 底部按边缘留白抬高，方屏表的 R 角不会切掉「关闭」这一行
+                .padding(horizontal = edge, bottom = edge),
             cornerRadius = 14.dp,
             insideMargin = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
             // 吞掉面板内的点击，不让它穿透到背景的「关闭」

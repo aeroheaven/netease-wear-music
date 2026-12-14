@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +37,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -344,57 +347,25 @@ private fun PlayerPage(
 
         Spacer(Modifier.height(2.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "模式 ${state.playMode.label}",
-                fontSize = 9.sp,
-                color = Accent,
-                modifier = Modifier
-                    .clickable(onClick = onCyclePlayMode)
-                    .background(Color(0xFF1C1C21), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            PlayerChip("模式 ${state.playMode.label}", onClick = onCyclePlayMode)
+            Spacer(Modifier.width(5.dp))
+            PlayerChip(
+                text = if (liked) "已喜欢" else "喜欢",
+                tint = if (liked) Color(0xFFFF6B7A) else Accent,
+                icon = if (liked) MiuixIcons.FavoritesFill else MiuixIcons.Favorites,
+                onClick = onLikeSong,
             )
             Spacer(Modifier.width(5.dp))
-            Row(
-                modifier = Modifier
-                    .clickable(onClick = onLikeSong)
-                    .background(Color(0xFF1C1C21), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 7.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = if (liked) MiuixIcons.FavoritesFill else MiuixIcons.Favorites,
-                    contentDescription = null,
-                    tint = if (liked) Color(0xFFFF6B7A) else Accent,
-                    modifier = Modifier.size(11.dp),
-                )
-                Spacer(Modifier.width(3.dp))
-                Text(text = if (liked) "已喜欢" else "喜欢", fontSize = 9.sp, color = if (liked) Color(0xFFFF6B7A) else Accent)
-            }
-            Spacer(Modifier.width(5.dp))
-            Text(
-                text = "心动",
-                fontSize = 9.sp,
-                color = Accent,
-                modifier = Modifier
-                    .clickable(onClick = onHeartMode)
-                    .background(Color(0xFF1C1C21), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 7.dp, vertical = 3.dp),
-            )
+            PlayerChip("心动", onClick = onHeartMode)
             if (state.queue.size > 1) {
                 Spacer(Modifier.width(5.dp))
-                Text(
-                    text = "队列 ${state.index + 1}/${state.queue.size}",
-                    fontSize = 9.sp,
-                    color = Accent,
-                    modifier = Modifier
-                        .clickable(onClick = onOpenQueue)
-                        .background(Color(0xFF1C1C21), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                )
+                PlayerChip("队列 ${state.index + 1}/${state.queue.size}", onClick = onOpenQueue)
             }
         }
         Spacer(Modifier.height(2.dp))
@@ -817,5 +788,38 @@ private fun CommentRow(comment: Comment, small: Boolean = false, onClick: (Comme
                 )
             }
         }
+    }
+}
+
+/**
+ * 播放页底部的胶囊按钮。
+ *
+ * 模式 / 喜欢 / 心动 / 队列四个入口原本是四份 `clickable + background + padding` 拷贝，
+ * 改一次样式要动四处，统一成一个组件。
+ */
+@Composable
+private fun PlayerChip(
+    text: String,
+    onClick: () -> Unit,
+    tint: Color = Accent,
+    icon: ImageVector? = null,
+) {
+    Row(
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .background(Color(0xFF1C1C21), RoundedCornerShape(8.dp))
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(11.dp),
+            )
+            Spacer(Modifier.width(3.dp))
+        }
+        Text(text = text, fontSize = 9.sp, color = tint)
     }
 }
