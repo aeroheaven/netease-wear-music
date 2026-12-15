@@ -283,13 +283,17 @@ object PlayerHolder {
         val fallbackDuration = current.queue.getOrNull(index)?.durationMs ?: 0L
         val position = mediaController.currentPosition.coerceAtLeast(0L)
         _positionMs.value = position
-        _state.value = current.copy(
+        val next = current.copy(
             connected = true,
             playing = mediaController.isPlaying,
             index = index,
             positionMs = position,
             durationMs = if (duration != C.TIME_UNSET && duration > 0) duration else fallbackDuration,
         )
+        // 数据类逐字段比较：内容没变就不发布，避免轮询本身制造全树重组
+        if (next != current) {
+            _state.value = next
+        }
     }
 
     fun durationOfCurrent(): Long {
