@@ -55,6 +55,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_AUTO_FIT, true)
         set(value) = sp.edit { putBoolean(KEY_AUTO_FIT, value) }
 
+    /**
+     * 列表页是否加载封面。
+     *
+     * 默认关：手表上一次列表要拉十几张图，网络请求 + base64 + 解码全在弱 CPU 上，
+     * 而这些封面在列表里只是装饰。关掉后列表走占位图，播放页 / 长按面板照常加载。
+     */
+    var listImages: Boolean
+        get() = sp.getBoolean(KEY_LIST_IMAGES, false)
+        set(value) = sp.edit { putBoolean(KEY_LIST_IMAGES, value) }
+
     /** 边缘留白（dp），给四角 R 角让位，0 ~ 24 */
     var edgeInset: Float
         get() = sp.getFloat(KEY_EDGE, 8f).coerceIn(0f, 24f)
@@ -110,6 +120,7 @@ class Prefs(context: Context) {
         private const val KEY_UI_SCALE = "ui_scale"
         private const val KEY_AUTO_FIT = "auto_fit"
         private const val KEY_EDGE = "edge_inset"
+        private const val KEY_LIST_IMAGES = "list_images"
         private const val KEY_TERMS = "terms_version"
         private const val KEY_PLAY_MODE = "play_mode"
         private const val KEY_RECENT = "recent_played"

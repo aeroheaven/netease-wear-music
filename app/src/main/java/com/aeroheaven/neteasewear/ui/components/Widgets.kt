@@ -74,6 +74,7 @@ import com.aeroheaven.neteasewear.data.NcmBridge
 import com.aeroheaven.neteasewear.data.Song
 import com.aeroheaven.neteasewear.ui.Accent
 import com.aeroheaven.neteasewear.ui.LocalEdgeInset
+import com.aeroheaven.neteasewear.ui.LocalLoadListImages
 import com.aeroheaven.neteasewear.ui.SurfaceLow
 import java.net.HttpURLConnection
 import java.util.concurrent.ConcurrentHashMap
@@ -218,10 +219,18 @@ fun RemoteImage(
     requestPx: Int = 300,
     /** 占位图标边长；图片没回来时不至于是一块死黑 */
     placeholder: Dp = 16.dp,
+    /**
+     * 这张图是不是纯装饰（列表行、横滑卡里的封面）。
+     *
+     * 为 true 时受设置项「列表加载封面」控制：默认不加载，直接走占位，
+     * 省掉一次列表十几份请求与解码。播放页大封面、面板封面属于信息，不传这个参数。
+     */
+    decorative: Boolean = false,
 ) {
-    var bitmap by remember(url, requestPx) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(url, requestPx) {
-        if (!url.isNullOrBlank()) bitmap = loadImage(url, requestPx)
+    val loadEnabled = !decorative || LocalLoadListImages.current
+    var bitmap by remember(url, requestPx, loadEnabled) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(url, requestPx, loadEnabled) {
+        if (loadEnabled && !url.isNullOrBlank()) bitmap = loadImage(url, requestPx)
     }
     val shape = if (circle) CircleShape else RoundedCornerShape(corner)
     Box(

@@ -225,6 +225,7 @@ fun FeatureCard(
                 url = cover,
                 modifier = Modifier.fillMaxWidth().height(70.dp),
                 corner = 0.dp,
+                decorative = true,
             )
             Box(
                 modifier = Modifier
@@ -267,6 +268,7 @@ fun PlaylistCard(playlist: com.aeroheaven.neteasewear.data.Playlist, onClick: ()
                 modifier = Modifier.size(86.dp),
                 requestPx = 250,
                 corner = 10.dp,
+                decorative = true,
             )
             // 曲目数 / 播放量角标，之前只有推荐位有数据时也显示得出来
             if (playlist.sizeLabel != "歌单") {

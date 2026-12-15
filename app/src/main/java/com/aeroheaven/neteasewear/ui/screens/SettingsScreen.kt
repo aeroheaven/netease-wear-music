@@ -56,6 +56,9 @@ fun SettingsScreen(
     uiScale: Float,
     autoFit: Boolean,
     edgeInset: Float,
+    /** 列表页是否加载封面 */
+    listImages: Boolean = false,
+    onListImagesChange: (Boolean) -> Unit = {},
     effectiveScale: Float,
     screenWidthDp: Int,
     screenHeightDp: Int,
@@ -210,6 +213,20 @@ fun SettingsScreen(
                     )
                     Text(
                         text = "四角 R 角切掉内容就调大",
+                        fontSize = 9.sp,
+                        color = Muted,
+                    )
+                }
+            }
+
+            item {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = "列表加载封面", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Switch(checked = listImages, onCheckedChange = onListImagesChange)
+                    }
+                    Text(
+                        text = "关掉更流畅：首页/歌单列表不再请求图片。播放页和长按面板照常显示",
                         fontSize = 9.sp,
                         color = Muted,
                     )

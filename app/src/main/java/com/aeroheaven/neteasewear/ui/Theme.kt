@@ -29,9 +29,6 @@ val AccentSoft = Color(0xFF7FB6FF)
 /** 卡片 / 容器底色（纯黑底，省电） */
 val SurfaceLow = Color(0xFF131316)
 
-/** 按压反馈色：比容器略亮一点，用来代替 Miuix Card 的按压指示 */
-val SurfaceHi = Color(0xFF1E1E24)
-
 /**
  * 设计基准宽度（dp）。
  *
@@ -47,6 +44,9 @@ private const val SCREEN_SHAPE_ROUND = 2
 
 /** 边缘留白（dp），给四角 R 角让位 */
 val LocalEdgeInset = staticCompositionLocalOf { 10.dp }
+
+/** 列表类界面是否真的去加载封面图（默认 false，见 Prefs.listImages） */
+val LocalLoadListImages = staticCompositionLocalOf { false }
 
 /** 屏幕形状：圆屏 / 方屏 */
 enum class ScreenShape { Round, Square }
@@ -68,6 +68,7 @@ fun fitScale(widthDp: Int, heightDp: Int, enabled: Boolean): Float {
 fun NcmTheme(
     scale: Float = 1f,
     edgeInset: Dp = 10.dp,
+    loadListImages: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val config = LocalConfiguration.current
@@ -131,6 +132,7 @@ fun NcmTheme(
     CompositionLocalProvider(
         LocalDensity provides scaled,
         LocalEdgeInset provides edgeInset,
+        LocalLoadListImages provides loadListImages,
         LocalScreenShape provides shape,
         LocalEffectiveScale provides scale,
         // Miuix 的 LocalContentColor 默认是 Color.Black，而 MiuixTheme 自己不提供它，

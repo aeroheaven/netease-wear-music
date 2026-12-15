@@ -62,6 +62,9 @@ fun NcmApp(
     autoFit: Boolean = true,
     onAutoFitChange: (Boolean) -> Unit = {},
     edgeInset: Float = 8f,
+    /** 列表页是否加载封面，透传给设置页开关 */
+    listImages: Boolean = false,
+    onListImagesChange: (Boolean) -> Unit = {},
     onEdgeInsetChange: (Float) -> Unit = {},
     effectiveScale: Float = 1f,
     screenWidthDp: Int = 0,
@@ -465,6 +468,8 @@ fun NcmApp(
                 uiScale = uiScale,
                 autoFit = autoFit,
                 edgeInset = edgeInset,
+                listImages = listImages,
+                onListImagesChange = onListImagesChange,
                 effectiveScale = effectiveScale,
                 screenWidthDp = screenWidthDp,
                 screenHeightDp = screenHeightDp,

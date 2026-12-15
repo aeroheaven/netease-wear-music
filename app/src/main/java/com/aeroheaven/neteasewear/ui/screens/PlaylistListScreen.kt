@@ -70,6 +70,7 @@ fun PlaylistListScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RemoteImage(
                                 url = playlist.cover,
+                    decorative = true,
                                 modifier = Modifier.size(32.dp),
                                 corner = 8.dp,
                             )

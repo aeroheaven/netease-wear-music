@@ -204,6 +204,7 @@ fun HomeScreen(
                     ) {
                         RemoteImage(
                             url = playlist.cover,
+                        decorative = true,
                             modifier = Modifier.size(34.dp),
                             corner = 8.dp,
                         )

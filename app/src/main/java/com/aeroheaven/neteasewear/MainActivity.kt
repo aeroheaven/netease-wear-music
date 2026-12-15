@@ -43,13 +43,18 @@ class MainActivity : ComponentActivity() {
             var uiScale by remember { mutableStateOf(prefs.uiScale) }
             var autoFit by remember { mutableStateOf(prefs.autoFit) }
             var edgeInset by remember { mutableStateOf(prefs.edgeInset) }
+            var listImages by remember { mutableStateOf(prefs.listImages) }
 
             val config = LocalConfiguration.current
             // 按屏幕短边等比放大：华强北 360×360 报 160dpi 的表，
             // 不做这一步界面会缩在屏幕中间
             val fit = fitScale(config.screenWidthDp, config.screenHeightDp, autoFit)
 
-            NcmTheme(scale = uiScale * fit, edgeInset = edgeInset.dp) {
+            NcmTheme(
+                scale = uiScale * fit,
+                edgeInset = edgeInset.dp,
+                loadListImages = listImages,
+            ) {
                 NcmApp(
                     repo = repository,
                     prefs = prefs,
@@ -67,6 +72,11 @@ class MainActivity : ComponentActivity() {
                     onEdgeInsetChange = {
                         edgeInset = it
                         prefs.edgeInset = it
+                    },
+                    listImages = listImages,
+                    onListImagesChange = {
+                        listImages = it
+                        prefs.listImages = it
                     },
                     effectiveScale = uiScale * fit,
                     screenWidthDp = config.screenWidthDp,
