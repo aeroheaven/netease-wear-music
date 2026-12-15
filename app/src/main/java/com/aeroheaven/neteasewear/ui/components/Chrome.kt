@@ -18,6 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -97,8 +99,10 @@ fun MiniPlayer(
     onToggle: () -> Unit,
 ) {
     val song = state.current ?: return
+    // 进度条直接订阅进度流：迷你条自己每 200ms 更新，不影响它外面的界面
+    val positionMs by PlayerHolder.positionMs.collectAsState()
     val progress = if (state.durationMs > 0) {
-        (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
+        (positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
     } else {
         0f
     }
@@ -119,14 +123,9 @@ fun MiniPlayer(
                 .padding(horizontal = edge * 0.5f, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RemoteImage(url = song.cover, modifier = Modifier.size(28.dp), circle = true, requestPx = 200)
+            RemoteImage(url = song.cover, modifier = Modifier.size(28.dp), circle = true, requestPx = 130)
             Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                Text(
-                    text = song.name,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                MarqueeText(text = song.name, fontSize = 11.sp)
                 Text(
                     text = song.artist,
                     fontSize = 10.sp,
@@ -266,7 +265,7 @@ fun PlaylistCard(playlist: com.aeroheaven.neteasewear.data.Playlist, onClick: ()
             RemoteImage(
                 url = playlist.cover,
                 modifier = Modifier.size(86.dp),
-                requestPx = 320,
+                requestPx = 250,
                 corner = 10.dp,
             )
             // 曲目数 / 播放量角标，之前只有推荐位有数据时也显示得出来

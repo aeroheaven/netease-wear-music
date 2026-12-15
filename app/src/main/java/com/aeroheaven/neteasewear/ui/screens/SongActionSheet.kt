@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.aeroheaven.neteasewear.data.Song
 import com.aeroheaven.neteasewear.ui.Accent
 import com.aeroheaven.neteasewear.ui.LocalEdgeInset
+import com.aeroheaven.neteasewear.ui.components.MarqueeText
 import com.aeroheaven.neteasewear.ui.components.Muted
 import com.aeroheaven.neteasewear.ui.components.RemoteImage
 import androidx.compose.foundation.layout.Row
@@ -77,16 +78,11 @@ fun SongActionSheet(
                         url = song.cover.takeIf { it.isNotBlank() },
                         modifier = Modifier.size(34.dp),
                         corner = 8.dp,
-                        requestPx = 160,
+                        requestPx = 120,
                         placeholder = 14.dp,
                     )
                     Column(modifier = Modifier.weight(1f).padding(start = 7.dp)) {
-                        Text(
-                            text = song.name,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        MarqueeText(text = song.name, fontSize = 13.sp)
                         Text(
                             text = "${song.artist} · ${song.album}",
                             fontSize = 10.sp,

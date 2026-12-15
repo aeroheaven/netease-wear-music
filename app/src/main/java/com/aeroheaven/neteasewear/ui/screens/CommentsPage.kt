@@ -317,7 +317,7 @@ private fun CommentRow(comment: Comment, small: Boolean = false, onClick: (Comme
             url = comment.avatar.takeIf { it.isNotBlank() },
             modifier = Modifier.size(if (small) 16.dp else 22.dp),
             circle = true,
-            requestPx = 120,
+            requestPx = 90,
         )
         Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

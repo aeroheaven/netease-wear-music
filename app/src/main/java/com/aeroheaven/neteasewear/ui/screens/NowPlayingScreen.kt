@@ -27,6 +27,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -134,6 +135,9 @@ fun NowPlayingScreen(
 ) {
     val pager = rememberPagerState(pageCount = { PAGER_TABS.size })
     val scope = rememberCoroutineScope()
+    // 进度单独订阅：只有播放页这一支随进度跳动重组，
+    // NcmApp 顶层（首页那些长列表）不再每 200ms 重算一次
+    val positionMs by PlayerHolder.positionMs.collectAsState()
     val edge = LocalEdgeInset.current
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
@@ -144,6 +148,7 @@ fun NowPlayingScreen(
             when (page) {
                 0 -> PlayerPage(
                     state = state,
+                    positionMs = positionMs,
                     edge = edge,
                     onToggle = onToggle,
                     onNext = onNext,
@@ -159,6 +164,7 @@ fun NowPlayingScreen(
                 1 -> LyricsPage(
                     lyric = lyric,
                     lyricTrans = lyricTrans,
+                    positionMs = positionMs,
                     hasTranslation = lyricHasTranslation,
                     loading = lyricLoading,
                     state = state,

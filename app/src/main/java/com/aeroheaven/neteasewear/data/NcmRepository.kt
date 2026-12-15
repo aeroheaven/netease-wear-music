@@ -344,7 +344,54 @@ class NcmRepository(private val prefs: Prefs) {
             put("count", count)
         }
         requireOk(data)
-        return data.optJSONArray("data")?.toSongs().orEmpty()
+        val array = data.optJSONArray("data") ?: return emptyList()
+        val picked = buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                // 这个接口的条目形态不统一：有的直接是歌曲对象，
+                // 有的把歌藏在 song / simpleSong 里，有的干脆只给一个 id
+                val node = when {
+                    item.has("name") -> item
+                    item.optJSONObject("song") != null -> item.optJSONObject("song")
+                    item.optJSONObject("simpleSong") != null -> item.optJSONObject("simpleSong")
+                    else -> null
+                }
+                val song = node?.toSongOrNull()
+                if (song != null) {
+                    add(song)
+                } else {
+                    val id = item.optLong("songId").takeIf { it > 0L } ?: item.optLong("id")
+                    if (id > 0L) add(Song(id = id, name = "", artist = "", album = "", cover = "", durationMs = 0))
+                }
+            }
+        }
+        if (picked.isEmpty()) return emptyList()
+        // 只要有任何一条缺名字 / 缺封面 / 缺时长，就用歌曲详情接口整体补一次
+        val incomplete = picked.any { it.name.isBlank() || it.cover.isBlank() || it.durationMs <= 0L }
+        return if (incomplete) {
+            detailSongs(picked.map { it.id }).ifEmpty { picked }
+        } else {
+            picked
+        }
+    }
+
+    /**
+     * 用 `/weapi/v3/song/detail` 批量补全歌曲信息。
+     *
+     * 返回顺序按传入 id 的顺序，接口里缺的 id 直接跳过。
+     */
+    suspend fun detailSongs(ids: List<Long>): List<Song> {
+        if (ids.isEmpty()) return emptyList()
+        val data = runCatching {
+            call("songDetail") { put("ids", JSONArray(ids)) }
+        }.getOrNull() ?: return emptyList()
+        val songs = data.optJSONArray("songs") ?: return emptyList()
+        val byId = HashMap<Long, Song>(songs.length())
+        for (i in 0 until songs.length()) {
+            val item = songs.optJSONObject(i) ?: continue
+            item.toSongOrNull()?.let { byId[it.id] = it }
+        }
+        return ids.mapNotNull { byId[it] }
     }
 
     /** 歌手热门歌曲 */
@@ -535,22 +582,46 @@ private fun JSONArray.toSongs(): List<Song> = buildList {
     }
 }
 
-private fun JSONObject.toSong(): Song {
-    val artists = optJSONArray("ar")?.let { array ->
+private fun JSONObject.toSong(): Song = toSongOrNull() ?: Song(
+    id = 0L,
+    name = "未知歌曲",
+    artist = "未知歌手",
+    album = "",
+    cover = "",
+    durationMs = 0L,
+)
+
+/**
+ * 各种接口里的「歌曲对象」字段名并不统一：
+ * 列表类用 `ar` / `al` / `dt`，详情类偶尔用 `artists` / `album` / `duration`，
+ * 云盘用 `simpleSong`。这里一次性兼容，界面层就不会出现「只有 id 没有名字」。
+ */
+private fun JSONObject.toSongOrNull(): Song? {
+    val id = optLong("id").takeIf { it > 0L } ?: optLong("songId").takeIf { it > 0L } ?: return null
+    val arArray = optJSONArray("ar") ?: optJSONArray("artists")
+    val artists = arArray?.let { array ->
         (0 until array.length())
             .mapNotNull { array.optJSONObject(it)?.optString("name") }
             .filter { it.isNotBlank() }
     }.orEmpty()
-    val album = optJSONObject("al")
+    val album = optJSONObject("al") ?: optJSONObject("album")
+    // 时长：dt 是毫秒；duration 在部分接口里是秒
+    val duration = optLong("dt").takeIf { it > 0L }
+        ?: optLong("duration").takeIf { it > 0L }?.let { if (it < 100_000L) it * 1000 else it }
+        ?: 0L
+    val name = optString("name").ifBlank { optString("songName") }
     return Song(
-        id = optLong("id"),
-        name = optString("name", "未知歌曲"),
-        artist = artists.joinToString("/").ifBlank { "未知歌手" },
-        album = album?.optString("name").orEmpty(),
-        cover = album?.optString("picUrl").orEmpty(),
-        artistId = optJSONArray("ar")?.optJSONObject(0)?.optLong("id") ?: 0L,
+        id = id,
+        name = name.ifBlank { "未知歌曲" },
+        artist = (if (artists.isEmpty()) optString("artists") else artists.joinToString("/"))
+            .ifBlank { optString("artist").ifBlank { "未知歌手" } },
+        album = album?.optString("name").orEmpty().ifBlank { optString("albumName") },
+        cover = album?.optString("picUrl").orEmpty()
+            .ifBlank { optString("cover") }
+            .ifBlank { album?.optJSONObject("pic")?.optString("picUrl").orEmpty() },
+        artistId = arArray?.optJSONObject(0)?.optLong("id") ?: 0L,
         albumId = album?.optLong("id") ?: 0L,
-        durationMs = optLong("dt"),
+        durationMs = duration,
         fee = optInt("fee"),
     )
 }

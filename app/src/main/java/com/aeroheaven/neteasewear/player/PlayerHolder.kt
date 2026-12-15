@@ -60,6 +60,17 @@ object PlayerHolder {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
+    /**
+     * 播放进度单独一条流。
+     *
+     * 进度每 200~300ms 变一次。如果把它塞进 [state]，那么在播放页里
+     * 每次跳动都会让 `NcmApp` 顶层重组一次 —— 首页/搜索页那些长列表
+     * 也跟着重算，华强北那种四核 A 级表上就是肉眼可见的掉帧。
+     * 拆出来之后只有播放页和迷你播放条订阅它，重组范围从「整棵树」缩到「一根进度条」。
+     */
+    private val _positionMs = MutableStateFlow(0L)
+    val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
+
     /** 在 Activity 启动时调用一次 */
     fun connect(context: Context) {
         appContext = context.applicationContext
@@ -161,6 +172,7 @@ object PlayerHolder {
             durationMs = playable[index].durationMs,
             error = null,
         )
+        _positionMs.value = 0L
         mediaController.setMediaItems(items, index, 0L)
         mediaController.prepare()
         mediaController.play()
@@ -194,6 +206,7 @@ object PlayerHolder {
         if (index < 0 || index >= mediaController.mediaItemCount) return
         mediaController.seekTo(index, 0L)
         mediaController.play()
+        _positionMs.value = 0L
         refresh()
     }
 
@@ -211,7 +224,9 @@ object PlayerHolder {
     }
 
     fun seekTo(positionMs: Long) {
-        controller?.seekTo(positionMs.coerceAtLeast(0L))
+        val target = positionMs.coerceAtLeast(0L)
+        controller?.seekTo(target)
+        _positionMs.value = target
         refresh()
     }
 
@@ -237,6 +252,24 @@ object PlayerHolder {
         return mode
     }
 
+    /**
+     * 只刷进度（高频调用）。
+     *
+     * 顺手检查「换歌 / 播放状态变了没」，变了才走完整 refresh，避免高频路径
+     * 产生新的 State 对象引发大范围重组。
+     */
+    fun refreshPosition() {
+        val mediaController = controller ?: return
+        _positionMs.value = mediaController.currentPosition.coerceAtLeast(0L)
+        val snapshot = _state.value
+        if (mediaController.currentMediaItemIndex != snapshot.index ||
+            mediaController.isPlaying != snapshot.playing ||
+            (mediaController.duration > 0 && mediaController.duration != snapshot.durationMs)
+        ) {
+            refresh()
+        }
+    }
+
     /** 播放进度轮询（界面里按需调用） */
     fun refresh() {
         val mediaController = controller
@@ -248,11 +281,13 @@ object PlayerHolder {
         val index = mediaController.currentMediaItemIndex
         val duration = mediaController.duration
         val fallbackDuration = current.queue.getOrNull(index)?.durationMs ?: 0L
+        val position = mediaController.currentPosition.coerceAtLeast(0L)
+        _positionMs.value = position
         _state.value = current.copy(
             connected = true,
             playing = mediaController.isPlaying,
             index = index,
-            positionMs = mediaController.currentPosition.coerceAtLeast(0L),
+            positionMs = position,
             durationMs = if (duration != C.TIME_UNSET && duration > 0) duration else fallbackDuration,
         )
     }
@@ -273,6 +308,7 @@ object PlayerHolder {
      * 表现为「退出登录后还能听一会儿，然后莫名卡住」。
      */
     fun stopAll() {
+        _positionMs.value = 0L
         controller?.let {
             it.pause()
             it.clearMediaItems()

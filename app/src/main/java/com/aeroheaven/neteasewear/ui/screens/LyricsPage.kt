@@ -78,6 +78,7 @@ import top.yukonga.miuix.kmp.icon.extended.Play
 internal fun LyricsPage(
     lyric: String?,
     lyricTrans: String?,
+    positionMs: Long,
     /** 接口是否返回了译文（没译文时给一句说明，而不是让人以为加载失败） */
     hasTranslation: Boolean,
     loading: Boolean,
@@ -107,8 +108,9 @@ internal fun LyricsPage(
     }
 
     val listState = rememberLazyListState()
-    val currentIndex = remember(state.positionMs, lines) {
-        lines.indexOfLast { it.timeMs <= state.positionMs }
+    // 按 500ms 粒度记忆，避免每次进度 tick 都重算索引
+    val currentIndex = remember(positionMs / 500, lines) {
+        lines.indexOfLast { it.timeMs <= positionMs }
     }
     LaunchedEffect(currentIndex) {
         if (currentIndex >= 0) {

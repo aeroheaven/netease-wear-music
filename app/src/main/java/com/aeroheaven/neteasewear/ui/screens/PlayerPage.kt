@@ -49,6 +49,7 @@ import com.aeroheaven.neteasewear.ui.Accent
 import com.aeroheaven.neteasewear.ui.AccentSoft
 import com.aeroheaven.neteasewear.ui.LocalEdgeInset
 import com.aeroheaven.neteasewear.ui.components.EmptyBox
+import com.aeroheaven.neteasewear.ui.components.MarqueeText
 import com.aeroheaven.neteasewear.ui.components.Muted
 import com.aeroheaven.neteasewear.ui.components.RemoteImage
 import com.aeroheaven.neteasewear.ui.components.compactCount
@@ -78,6 +79,8 @@ import top.yukonga.miuix.kmp.icon.extended.Play
 @Composable
 internal fun PlayerPage(
     state: PlayerHolder.State,
+    /** 来自 [PlayerHolder.positionMs]，高频变化 */
+    positionMs: Long,
     edge: Dp,
     onToggle: () -> Unit,
     onNext: () -> Unit,
@@ -101,8 +104,8 @@ internal fun PlayerPage(
     // ExoPlayer 刚 prepare 完时 durationMs 可能还是 0，用控制器的实测时长兜底
     val duration = (PlayerHolder.durationOfCurrent().takeIf { it > 0L } ?: state.durationMs)
         .coerceAtLeast(1L)
-    val progress = if (dragging) dragValue else (state.positionMs.toFloat() / duration)
-    val position = if (dragging) (dragValue * duration).toLong() else state.positionMs
+    val progress = if (dragging) dragValue else (positionMs.toFloat() / duration)
+    val position = if (dragging) (dragValue * duration).toLong() else positionMs
 
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = edge + 2.dp, vertical = 4.dp),
@@ -119,25 +122,21 @@ internal fun PlayerPage(
                 url = song.cover,
                 modifier = Modifier.fillMaxSize(),
                 circle = true,
-                requestPx = 520,
+                requestPx = 340,
                 placeholder = 34.dp,
             )
         }
         Spacer(Modifier.height(6.dp))
-        Text(
+        MarqueeText(
             text = song.name,
             fontSize = 14.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
-        Text(
+        MarqueeText(
             text = song.artist,
             fontSize = 11.sp,
             color = Muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )

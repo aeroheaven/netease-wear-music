@@ -93,7 +93,7 @@ fun SettingsScreen(
                             url = avatar.takeIf { it.isNotBlank() },
                             modifier = Modifier.size(28.dp),
                             circle = true,
-                            requestPx = 200,
+                            requestPx = 130,
                         )
                     },
                     onClick = {},

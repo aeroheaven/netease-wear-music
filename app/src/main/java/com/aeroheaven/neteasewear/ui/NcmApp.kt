@@ -114,18 +114,26 @@ fun NcmApp(
 
     val playerState by PlayerHolder.state.collectAsState()
 
-    // 播放进度轮询：播放中 400ms（进度条要顺），暂停 2s，没连上服务 5s 再试，
-    // 避免手表上一直空转耗电
+    // 轮询：播放中只刷「进度流」（200ms，播放页/迷你条各自订阅，不会带动整棵树重组）；
+    // 粗粒度状态（换歌、播放中、时长）2s 同步一次；没连上服务时 5s 重连一次。
     LaunchedEffect(playerState.playing, playerState.connected) {
-        val interval = when {
-            playerState.playing -> 400L
-            playerState.connected -> 2_000L
-            else -> 5_000L
-        }
+        var tick = 0
         while (true) {
-            if (!playerState.connected) PlayerHolder.ensureConnected()
-            PlayerHolder.refresh()
-            delay(interval)
+            if (!playerState.connected) {
+                PlayerHolder.ensureConnected()
+                PlayerHolder.refresh()
+            } else if (playerState.playing) {
+                PlayerHolder.refreshPosition()
+                // 每 10 拍（约 2s）做一次完整同步，捕捉外部暂停、通知栏切歌等变化
+                if (++tick % 10 == 0) PlayerHolder.refresh()
+            } else {
+                PlayerHolder.refresh()
+            }
+            delay(when {
+                playerState.playing -> 200L
+                playerState.connected -> 2_000L
+                else -> 5_000L
+            })
         }
     }
 

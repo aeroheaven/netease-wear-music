@@ -5,6 +5,9 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +41,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.clipToBounds
+import kotlinx.coroutines.isActive
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.onSizeChanged
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -108,6 +125,14 @@ private const val FAIL_COOLDOWN_MS = 60_000L
  */
 private val imageScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+/**
+ * 同时最多 4 张图在解码。
+ *
+ * 手表 CPU 弱、堆小，快速滚动时如果 15 张图一起走「JNI 取字节 → Base64 解码 →
+ * BitmapFactory 解码」，会瞬间把 CPU 和 GC 打满，表现就是滑动掉帧。
+ */
+private val decodePermits = java.util.concurrent.Semaphore(4)
+
 private suspend fun loadImage(rawUrl: String, requestPx: Int): ImageBitmap? {
     val url = if (rawUrl.contains("?")) rawUrl else "$rawUrl?param=${requestPx}y$requestPx"
     imageCache.get(url)?.let { return it }
@@ -132,28 +157,54 @@ private suspend fun loadImage(rawUrl: String, requestPx: Int): ImageBitmap? {
 }
 
 private suspend fun downloadCover(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
-    val options = BitmapFactory.Options().apply {
-        inPreferredConfig = Bitmap.Config.ARGB_8888
-        inScaled = false
-    }
-    // 优先走 Rust：内置根证书、可访问 http 直链、自带 UA/Referer
-    val bitmap = NcmBridge.fetchBytes(url)
-        ?.let { BitmapFactory.decodeByteArray(it, 0, it.size, options) }
-        ?.asImageBitmap()
-        ?: runCatching {
+    if (!decodePermits.tryAcquire(6, java.util.concurrent.TimeUnit.SECONDS)) return@withContext null
+    try {
+        val raw = NcmBridge.fetchBytes(url)?.let { bytes ->
+            runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions()) }.getOrNull()
+        } ?: runCatching {
             // 兜底：系统栈（需要 manifest 放行明文，且设备信任库可用）
             val conn = URL(url).openConnection() as HttpURLConnection
             conn.connectTimeout = 8000
             conn.readTimeout = 12000
             conn.instanceFollowRedirects = true
-            conn.setRequestProperty(
-                "User-Agent",
-                "NeteaseMusic/9.0.75(3010750) Android14;Model:Wear;AppType:android",
-            )
+            conn.setRequestProperty("User-Agent", ASSET_UA)
             conn.setRequestProperty("Referer", "https://music.163.com/")
-            conn.inputStream.use { BitmapFactory.decodeStream(it, null, options) }?.asImageBitmap()
+            conn.inputStream.use { BitmapFactory.decodeStream(it, null, decodeOptions()) }
         }.getOrNull()
-    bitmap
+        shrink(raw)
+    } finally {
+        decodePermits.release()
+    }
+}
+
+private fun decodeOptions(): BitmapFactory.Options = BitmapFactory.Options().apply {
+    inPreferredConfig = Bitmap.Config.ARGB_8888
+    inScaled = false
+}
+
+private const val ASSET_UA = "NeteaseMusic/9.0.75(3010750) Android14;Model:Wear;AppType:android"
+
+/**
+ * CDN 有时会忽略 `?param=` 直接给原图（1000px+），那样一张就是 4MB 内存。
+ * 这里按需求尺寸做整数倍降采样，比在界面里缩放省得多。
+ */
+private fun shrink(source: Bitmap?): ImageBitmap? {
+    if (source == null) return null
+    val target = 480
+    if (source.width <= target && source.height <= target) return source.asImageBitmap()
+    var sample = 1
+    while (source.width / (sample * 2) >= target && source.height / (sample * 2) >= target) {
+        sample *= 2
+    }
+    if (sample <= 1) return source.asImageBitmap()
+    val scaled = Bitmap.createScaledBitmap(
+        source,
+        (source.width / sample).coerceAtLeast(1),
+        (source.height / sample).coerceAtLeast(1),
+        true,
+    )
+    if (scaled !== source) source.recycle()
+    return scaled.asImageBitmap()
 }
 
 /** 极简网络图片（手表上封面只有几十像素，不值得引入完整图片库） */
@@ -164,7 +215,7 @@ fun RemoteImage(
     corner: Dp = 8.dp,
     circle: Boolean = false,
     /** 请求的边长（px）；按展示尺寸 × 密度给，别小于实际像素 */
-    requestPx: Int = 480,
+    requestPx: Int = 300,
     /** 占位图标边长；图片没回来时不至于是一块死黑 */
     placeholder: Dp = 16.dp,
 ) {
@@ -282,6 +333,7 @@ fun NavRow(
 }
 
 /** 歌曲行 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SongRow(
     index: Int,
@@ -292,50 +344,53 @@ fun SongRow(
     /** 行尾的「⋯」：长按是隐藏手势，这里给一个看得见的入口 */
     onMoreClick: (() -> Unit)? = null,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 12.dp,
-        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-        onClick = onClick,
-        onLongPress = onLongClick,
+    // 这里刻意不用 Miuix 的 Card：Card 每行都要建一个 MutableInteractionSource
+    // 并订阅按压状态，几十行的列表在手表上就是几十份快照订阅，滚动时重组成本很高。
+    // 视觉上用同一个圆角 + 容器色即可；按压反馈交给系统手势层，不再每行建交互源。
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(SurfaceLow)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.width(16.dp), contentAlignment = Alignment.Center) {
-                if (playing) {
-                    InfiniteProgressIndicator(size = 12.dp, color = Accent)
-                } else {
-                    Text(text = "${index + 1}", fontSize = 11.sp, color = Muted)
-                }
+        Box(modifier = Modifier.width(16.dp), contentAlignment = Alignment.Center) {
+            if (playing) {
+                // 只有正在播放的那一行才有动画，列表里最多一个
+                InfiniteProgressIndicator(size = 12.dp, color = Accent)
+            } else {
+                Text(text = "${'$'}{index + 1}", fontSize = 11.sp, color = Muted)
             }
-            Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
-                Text(
-                    text = song.name,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = if (playing) Accent else Color.Unspecified,
-                )
-                Text(
-                    text = song.artist,
-                    fontSize = 11.sp,
-                    color = Muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (onMoreClick != null) {
-                // 用 padding 把可点区域撑到接近 32dp，小屏上不至于点不准
-                Icon(
-                    imageVector = MiuixIcons.More,
-                    contentDescription = "更多操作",
-                    tint = if (playing) Accent else Muted,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onMoreClick)
-                        .padding(3.dp),
-                )
-            }
+        }
+        Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
+            Text(
+                text = song.name,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (playing) Accent else Color.Unspecified,
+            )
+            Text(
+                text = song.artist,
+                fontSize = 11.sp,
+                color = Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (onMoreClick != null) {
+            Icon(
+                imageVector = MiuixIcons.More,
+                contentDescription = "更多操作",
+                tint = if (playing) Accent else Muted,
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onMoreClick)
+                    .padding(3.dp),
+            )
         }
     }
 }
@@ -366,6 +421,78 @@ fun EmptyBox(text: String, modifier: Modifier = Modifier) {
 
 /** 圆形封面占位 */
 @Composable
+/**
+ * 单行跑马灯：文字放不下时自动横向滚动，放得下就静止。
+ *
+ * 为什么只在少数地方用：滚动靠逐帧改 `graphicsLayer.translationX`，
+ * 这是绘制阶段的变化，不触发重组、不重新排版，代价主要是 GPU 合成；
+ * 但列表里几十行一起滚照样会把华强北那种 GPU 拖垮，所以列表行仍然用省略号。
+ */
+@Composable
+fun MarqueeText(
+    text: String,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 13.sp,
+    color: Color = Color.Unspecified,
+    fontWeight: FontWeight? = null,
+    textAlign: TextAlign? = null,
+) {
+    val density = LocalDensity.current
+    val fontScale = density.fontScale
+    val measurer = rememberTextMeasurer()
+    val style = remember(fontSize, color, fontWeight) {
+        TextStyle(fontSize = fontSize, color = color, fontWeight = fontWeight)
+    }
+    var viewportPx by remember { mutableStateOf(0) }
+    // 必须显式传 density / fontScale：measure() 默认按 Density(1f) 算，
+    // 那样 13.sp 会被当成 13px，在 320dpi 表上文字实际宽度是它的 2 倍，永远判不出溢出
+    val textWidthPx = remember(text, style, density.density, fontScale) {
+        runCatching {
+            measurer.measure(text, style, maxLines = 1, density = density, fontScale = fontScale)
+                .size.width.toFloat()
+        }.getOrDefault(0f)
+    }
+    val overflowing = viewportPx > 0 && textWidthPx > viewportPx + 1f
+
+    Box(
+        modifier = modifier.clipToBounds().onSizeChanged { viewportPx = it.width },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (!overflowing) {
+            Text(
+                text = text,
+                style = style,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = textAlign,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            return@Box
+        }
+        val offset = remember { Animatable(0f) }
+        LaunchedEffect(text, overflowing, viewportPx) {
+            // 多滚 12dp，末尾不至于贴着边框
+            val distance = textWidthPx - viewportPx + with(density) { 12.dp.toPx() }
+            // 约 22dp/s，太慢显得卡、太快看不清
+            val durationMs = ((distance / with(density) { 22.dp.toPx() }) * 1000).toInt().coerceIn(900, 12_000)
+            while (isActive) {
+                delay(900)
+                offset.animateTo(-distance, tween(durationMs, easing = LinearEasing))
+                delay(1_600)
+                offset.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
+            }
+        }
+        Text(
+            text = text,
+            style = style,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.graphicsLayer { translationX = offset.value },
+        )
+    }
+}
+
 /** 评论、动态用的相对时间：刚刚 / 12分钟前 / 3天前 / 2024-05-01 */
 fun relativeTime(timestampMs: Long): String {
     if (timestampMs <= 0L) return ""

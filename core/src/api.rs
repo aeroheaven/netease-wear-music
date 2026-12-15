@@ -575,9 +575,14 @@ impl NcmClient {
     }
 
     pub fn song_detail(&mut self, ids: &[String]) -> Result<Value> {
-        let c: Vec<Value> = ids.iter().map(|id| json!({ "id": id })).collect();
+        // c 里要的是 {"id": 数字}，历史上有些端还要求顶层 ids 字段，两个都给最稳
+        let c: Vec<Value> = ids
+            .iter()
+            .map(|id| json!({ "id": id.parse::<i64>().unwrap_or(0) }))
+            .collect();
         let mut params = Map::new();
         params.insert("c".to_string(), json!(serde_json::to_string(&c)?));
+        params.insert("ids".to_string(), json!(serde_json::to_string(&c)?));
         self.weapi("/weapi/v3/song/detail", params)
     }
 

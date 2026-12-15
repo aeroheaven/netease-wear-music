@@ -29,6 +29,9 @@ val AccentSoft = Color(0xFF7FB6FF)
 /** 卡片 / 容器底色（纯黑底，省电） */
 val SurfaceLow = Color(0xFF131316)
 
+/** 按压反馈色：比容器略亮一点，用来代替 Miuix Card 的按压指示 */
+val SurfaceHi = Color(0xFF1E1E24)
+
 /**
  * 设计基准宽度（dp）。
  *
