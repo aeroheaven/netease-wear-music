@@ -14,7 +14,8 @@ import androidx.compose.runtime.Composable
 import com.aeroheaven.neteasewear.ui.SurfaceLow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
-import com.aeroheaven.neteasewear.ui.components.pauseImagesOnScroll
+import com.aeroheaven.neteasewear.ui.components.TrackScrollForImages
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +42,9 @@ fun PlaylistListScreen(
     onBack: () -> Unit,
     onOpen: (Playlist) -> Unit,
 ) {
+    // 滚动期间暂停图片加载、停下再补图：见 Widgets.TrackScrollForImages
+    val imgScrollState = rememberLazyListState()
+    TrackScrollForImages(imgScrollState)
     WatchScreen(title = title, onBack = onBack) {
         when {
             loading -> LoadingBox()
@@ -60,7 +64,8 @@ fun PlaylistListScreen(
             }
             playlists.isEmpty() -> EmptyBox(text = emptyText)
             else -> LazyColumn(
-                modifier = Modifier.fillMaxWidth().pauseImagesOnScroll(),
+                state = imgScrollState,
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {

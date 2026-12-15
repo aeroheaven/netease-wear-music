@@ -9,7 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
-import com.aeroheaven.neteasewear.ui.components.pauseImagesOnScroll
+import com.aeroheaven.neteasewear.ui.components.TrackScrollForImages
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -57,8 +58,8 @@ fun SettingsScreen(
     uiScale: Float,
     autoFit: Boolean,
     edgeInset: Float,
-    /** 列表页是否加载封面 */
-    listImages: Boolean = false,
+    /** 列表 / 歌单是否加载封面 */
+    listImages: Boolean = true,
     onListImagesChange: (Boolean) -> Unit = {},
     effectiveScale: Float,
     screenWidthDp: Int,
@@ -80,11 +81,15 @@ fun SettingsScreen(
     onLogout: () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
+    // 滚动期间暂停图片加载、停下再补图：见 Widgets.TrackScrollForImages
+    val imgScrollState = rememberLazyListState()
+    TrackScrollForImages(imgScrollState)
     val shape = LocalScreenShape.current
 
     WatchScreen(title = "我的", onBack = onBack) {
         LazyColumn(
-            modifier = Modifier.fillMaxWidth().pauseImagesOnScroll(),
+            state = imgScrollState,
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(5.dp),
             contentPadding = PaddingValues(vertical = 2.dp),
         ) {
@@ -223,11 +228,11 @@ fun SettingsScreen(
             item {
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = "列表加载封面", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(text = "歌单显示封面", fontSize = 12.sp, modifier = Modifier.weight(1f))
                         Switch(checked = listImages, onCheckedChange = onListImagesChange)
                     }
                     Text(
-                        text = "关掉更流畅：首页/歌单列表不再请求图片。播放页和长按面板照常显示",
+                        text = "默认开。滑动时本来就不会解图，所以开着也不卡；流量紧张或仍觉得卡可以关掉",
                         fontSize = 9.sp,
                         color = Muted,
                     )

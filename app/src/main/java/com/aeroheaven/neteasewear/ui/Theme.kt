@@ -46,7 +46,7 @@ private const val SCREEN_SHAPE_ROUND = 2
 val LocalEdgeInset = staticCompositionLocalOf { 10.dp }
 
 /** 列表类界面是否真的去加载封面图（默认 false，见 Prefs.listImages） */
-val LocalLoadListImages = staticCompositionLocalOf { false }
+val LocalLoadListImages = staticCompositionLocalOf { true }
 
 /** 屏幕形状：圆屏 / 方屏 */
 enum class ScreenShape { Round, Square }
@@ -68,7 +68,7 @@ fun fitScale(widthDp: Int, heightDp: Int, enabled: Boolean): Float {
 fun NcmTheme(
     scale: Float = 1f,
     edgeInset: Dp = 10.dp,
-    loadListImages: Boolean = false,
+    loadListImages: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val config = LocalConfiguration.current

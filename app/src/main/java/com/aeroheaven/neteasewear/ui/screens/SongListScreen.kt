@@ -12,7 +12,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import com.aeroheaven.neteasewear.ui.components.pauseImagesOnScroll
+import com.aeroheaven.neteasewear.ui.components.TrackScrollForImages
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +43,9 @@ fun SongListScreen(
     /** 正在播放的那首在本列表里的位置，用来显示「继续播放」还是「播放全部」 */
     playingHere: Boolean = false,
 ) {
+    // 滚动期间暂停图片加载、停下再补图：见 Widgets.TrackScrollForImages
+    val imgScrollState = rememberLazyListState()
+    TrackScrollForImages(imgScrollState)
     WatchScreen(title = title, onBack = onBack) {
         when {
             loading -> LoadingBox()
@@ -70,7 +74,8 @@ fun SongListScreen(
                     )
                 }
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().pauseImagesOnScroll(),
+                    state = imgScrollState,
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     contentPadding = PaddingValues(top = 2.dp, bottom = 8.dp),
                 ) {

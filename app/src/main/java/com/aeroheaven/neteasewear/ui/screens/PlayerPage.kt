@@ -92,13 +92,18 @@ internal fun PlayerPage(
     onOpenActions: () -> Unit,
     onHeartMode: () -> Unit,
     onOpenQueue: () -> Unit,
+    /** 播放失败时重新取一次地址 */
+    onRetry: () -> Unit,
 ) {
     val song = state.current
     if (song == null) {
         EmptyBox(text = "还没有播放中的歌曲")
         return
     }
+    val failed = state.error != null
 
+    // 封面加载失败时的重试计数
+    var coverRetry by remember { mutableStateOf(0) }
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableStateOf(0f) }
     // ExoPlayer 刚 prepare 完时 durationMs 可能还是 0，用控制器的实测时长兜底
@@ -124,6 +129,10 @@ internal fun PlayerPage(
                 circle = true,
                 requestPx = 340,
                 placeholder = 34.dp,
+                // 封面取不到时显示红色重试标记，点它只重载图片，不会误触收藏
+                reloadTick = coverRetry,
+                retryOnError = true,
+                onRetryClick = { coverRetry++ },
             )
         }
         Spacer(Modifier.height(6.dp))
@@ -160,22 +169,33 @@ internal fun PlayerPage(
 
         Spacer(Modifier.weight(1f))
 
-        // 控制区：主按钮明显大于两侧
+        // 控制区：收藏做成和上一首同尺寸的圆钮，手表上一点就中；
+        // 之前它只是底部 9sp 的小胶囊，戴手上很难点准
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            IconButton(onClick = onPrevious, minWidth = 44.dp, minHeight = 44.dp) {
-                Icon(
-                    imageVector = MiuixIcons.ChevronBackward,
-                    contentDescription = "上一首",
-                    tint = Accent,
-                    modifier = Modifier.size(30.dp),
-                )
-            }
+            RoundAction(
+                size = 44.dp,
+                iconSize = 24.dp,
+                background = if (liked) Color(0xFF3A1620) else Color(0xFF1C1C21),
+                tint = if (liked) Color(0xFFFF6B7A) else Accent,
+                icon = if (liked) MiuixIcons.FavoritesFill else MiuixIcons.Favorites,
+                description = if (liked) "取消喜欢" else "喜欢",
+                onClick = onLikeSong,
+            )
+            RoundAction(
+                size = 46.dp,
+                iconSize = 28.dp,
+                background = Color(0xFF1C1C21),
+                tint = Accent,
+                icon = MiuixIcons.ChevronBackward,
+                description = "上一首",
+                onClick = onPrevious,
+            )
             Box(
                 modifier = Modifier
-                    .size(60.dp)
+                    .size(66.dp)
                     .background(Accent, CircleShape)
                     .clickable(onClick = onToggle),
                 contentAlignment = Alignment.Center,
@@ -184,17 +204,18 @@ internal fun PlayerPage(
                     imageVector = if (state.playing) MiuixIcons.Pause else MiuixIcons.Play,
                     contentDescription = if (state.playing) "暂停" else "播放",
                     tint = Color.Black,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(34.dp),
                 )
             }
-            IconButton(onClick = onNext, minWidth = 44.dp, minHeight = 44.dp) {
-                Icon(
-                    imageVector = MiuixIcons.ChevronForward,
-                    contentDescription = "下一首",
-                    tint = Accent,
-                    modifier = Modifier.size(30.dp),
-                )
-            }
+            RoundAction(
+                size = 46.dp,
+                iconSize = 28.dp,
+                background = Color(0xFF1C1C21),
+                tint = Accent,
+                icon = MiuixIcons.ChevronForward,
+                description = "下一首",
+                onClick = onNext,
+            )
         }
 
         Spacer(Modifier.height(2.dp))
@@ -206,33 +227,47 @@ internal fun PlayerPage(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PlayerChip("模式 ${state.playMode.label}", onClick = onCyclePlayMode)
-            Spacer(Modifier.width(5.dp))
-            PlayerChip(
-                text = if (liked) "已喜欢" else "喜欢",
-                tint = if (liked) Color(0xFFFF6B7A) else Accent,
-                icon = if (liked) MiuixIcons.FavoritesFill else MiuixIcons.Favorites,
-                onClick = onLikeSong,
-            )
-            Spacer(Modifier.width(5.dp))
+            Spacer(Modifier.width(6.dp))
             PlayerChip("心动", onClick = onHeartMode)
             if (state.queue.size > 1) {
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(6.dp))
                 PlayerChip("队列 ${state.index + 1}/${state.queue.size}", onClick = onOpenQueue)
             }
         }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = state.error ?: "点封面喜欢 · 长按更多 · 左右滑动",
-            fontSize = 9.sp,
-            color = if (state.error != null) Color(0xFFFF6B6B) else Muted,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenActions)
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-        )
+        Spacer(Modifier.height(3.dp))
+        if (failed) {
+            // 播放失败时封面照常显示（前面已经画了），这里把原因和一个够大的重试按钮摆清楚
+            Text(
+                text = state.error.orEmpty(),
+                fontSize = 10.sp,
+                color = Color(0xFFFF6B6B),
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                PlayerChip("重试这首歌", onClick = onRetry)
+                Spacer(Modifier.width(2.dp))
+                PlayerChip("换一首", onClick = onNext)
+            }
+        } else {
+            Text(
+                text = "点红心收藏 · 长按封面更多 · 左右滑动",
+                fontSize = 9.sp,
+                color = Muted,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenActions)
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+            )
+        }
     }
 }
 
@@ -247,7 +282,7 @@ private fun PlayerChip(
         modifier = Modifier
             .clickable(onClick = onClick)
             .background(Color(0xFF1C1C21), RoundedCornerShape(8.dp))
-            .padding(horizontal = 7.dp, vertical = 3.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -259,6 +294,38 @@ private fun PlayerChip(
             )
             Spacer(Modifier.width(3.dp))
         }
-        Text(text = text, fontSize = 9.sp, color = tint)
+        Text(text = text, fontSize = 10.sp, color = tint)
+    }
+}
+
+/**
+ * 圆形动作按钮。
+ *
+ * 手表上 44dp 以下很难点准，播放页的控制按钮统一走这个组件，
+ * 触摸区由 size 决定，图标本身按 iconSize 画。
+ */
+@Composable
+internal fun RoundAction(
+    size: Dp,
+    iconSize: Dp,
+    background: Color,
+    tint: Color,
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .background(background, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier.size(iconSize),
+        )
     }
 }

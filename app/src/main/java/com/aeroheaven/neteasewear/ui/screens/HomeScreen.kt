@@ -15,7 +15,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
-import com.aeroheaven.neteasewear.ui.components.pauseImagesOnScroll
+import com.aeroheaven.neteasewear.ui.components.TrackScrollForImages
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +86,9 @@ fun HomeScreen(
     onHeartMode: () -> Unit = {},
     onRetry: () -> Unit,
 ) {
+    // 滚动期间暂停图片加载、停下再补图：见 Widgets.TrackScrollForImages
+    val imgScrollState = rememberLazyListState()
+    TrackScrollForImages(imgScrollState)
     WatchScreen {
         TopTabs(tabs = TABS, selected = tab, onSelect = onTabChange)
 
@@ -106,7 +110,8 @@ fun HomeScreen(
             }
 
             tab == 0 -> LazyColumn(
-                modifier = Modifier.fillMaxSize().pauseImagesOnScroll(),
+                state = imgScrollState,
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 4.dp),
             ) {
                 item {
@@ -191,7 +196,8 @@ fun HomeScreen(
                     }
                 }
             } else LazyColumn(
-                modifier = Modifier.fillMaxSize().pauseImagesOnScroll(),
+                state = imgScrollState,
+                modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
@@ -223,7 +229,8 @@ fun HomeScreen(
             }
 
             else -> LazyColumn(
-                modifier = Modifier.fillMaxSize().pauseImagesOnScroll(),
+                state = imgScrollState,
+                modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {

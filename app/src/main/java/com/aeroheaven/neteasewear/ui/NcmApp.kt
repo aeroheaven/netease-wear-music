@@ -63,7 +63,7 @@ fun NcmApp(
     onAutoFitChange: (Boolean) -> Unit = {},
     edgeInset: Float = 8f,
     /** 列表页是否加载封面，透传给设置页开关 */
-    listImages: Boolean = false,
+    listImages: Boolean = true,
     onListImagesChange: (Boolean) -> Unit = {},
     onEdgeInsetChange: (Float) -> Unit = {},
     effectiveScale: Float = 1f,
@@ -191,8 +191,30 @@ fun NcmApp(
             feed.loadHome()
             feed.loadMine()
         }
-        nav.reset(if (loggedIn) Screen.Home else Screen.Login)
+        // 进程被回收后重建时，回到用户离开的那一页（比如播放页），
+        // 而不是一律跳首页 —— 这正是「按返回却回到主页」的主因
+        // 播放页与队列页依赖播放状态：进程被杀后队列已经没了，
+        // 把它们恢复出来只会让用户看到一页空白，所以这种情况下直接从上一层继续
+        val restorable = if (PlayerHolder.state.value.current != null) {
+            prefs.navHistory
+        } else {
+            prefs.navHistory.split(',')
+                .filterNot { it.trim() == "Player" || it.trim() == "Queue" }
+                .joinToString(",")
+        }
+        val restored = loggedIn && nav.restore(restorable)
+        if (!restored) {
+            nav.reset(if (loggedIn) Screen.Home else Screen.Login)
+        }
         booting = false
+    }
+
+    // 栈变化时存档；登录页不参与
+    LaunchedEffect(nav.current, nav.depth) {
+        val screen = nav.current
+        if (screen != Screen.Login && !booting) {
+            prefs.navHistory = nav.encode()
+        }
     }
 
     // 返回键：先关长按面板，再出返回栈。少了这一步面板会挡住返回，或者直接从歌单页退到桌面
@@ -277,12 +299,12 @@ fun NcmApp(
                             put("durationMs", song.durationMs)
                         },
                     )
-                    val error = PlayerHolder.state.value.error
-                    if (error != null) {
-                        toast(error)
+                    // 跳过提示不该挡住进播放页：先跳转，再用 toast 说明
+                    nav.push(Screen.Player)
+                    val skipNotice = PlayerHolder.state.value.error
+                    if (skipNotice != null) {
+                        toast(skipNotice)
                         PlayerHolder.clearError()
-                    } else {
-                        nav.push(Screen.Player)
                     }
                 }
                 .onFailure { toast(it.message ?: "获取播放地址失败") }
@@ -355,6 +377,35 @@ fun NcmApp(
                 sourceId = currentPlaylistId.toString(),
                 playedSeconds = latest.positionMs / 1000,
             )
+        }
+    }
+
+    /**
+     * 重试当前歌曲：重新取一次播放地址（地址过期 / 网络抖动用）。
+     *
+     * 只解析当前这一首，不重刷整个队列，失败得更快也更省流量。
+     */
+    fun retryCurrent() {
+        val song = PlayerHolder.state.value.current ?: run {
+            toast("还没有播放中的歌曲")
+            return
+        }
+        scope.launch {
+            toast("重新获取播放地址…")
+            runCatching { repo.songUrls(listOf(song.id)) }
+                .onSuccess { urls ->
+                    val url = urls[song.id]
+                    if (url == null) {
+                        toast("这首歌现在播不了（VIP / 下架 / 版权限制）")
+                        return@onSuccess
+                    }
+                    PlayerHolder.play(listOf(song), urls, song.id)
+                    PlayerHolder.state.value.error?.let {
+                        toast(it)
+                        PlayerHolder.clearError()
+                    }
+                }
+                .onFailure { toast(it.message ?: "重试失败") }
         }
     }
 
@@ -625,6 +676,7 @@ fun NcmApp(
                     onOpenActions = { actionSong = playerState.current },
                     onHeartMode = { playerState.current?.let { startHeartMode(it) } },
                     onOpenQueue = { nav.push(Screen.Queue) },
+                    onRetry = { retryCurrent() },
                 )
             }
         }

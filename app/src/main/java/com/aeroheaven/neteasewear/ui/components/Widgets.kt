@@ -23,8 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.gestures.onScrollStopped
-import androidx.compose.foundation.gestures.onScrollStarted
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +70,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.icon.extended.More
+import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Music
 import com.aeroheaven.neteasewear.data.NcmBridge
 import com.aeroheaven.neteasewear.data.Song
@@ -93,14 +93,24 @@ import java.net.URL
 private val scrollingNow = mutableStateOf(false)
 
 /**
- * 挂到列表的 modifier 上即可让其中的图片在滚动期间暂停。
+ * 监视某个列表的滚动状态，把「正在滚动」写进全局标记，[RemoteImage] 据此暂停加载。
  *
- * 用一个全局标记而不是 CompositionLocal，是因为要覆盖的列表分散在五个界面，
- * 包一层 Provider 得改动各自的嵌套结构，容易改坏；这里只加一个修饰符。
+ * 用法是在列表前加一行，并把同一个 [LazyListState] 交给 LazyColumn：
+ * ```
+ * val listState = rememberLazyListState()
+ * TrackScrollForImages(listState)
+ * LazyColumn(state = listState, ...) { ... }
+ * ```
+ * 用全局标记而不是 CompositionLocal，是因为要覆盖的列表分散在六个界面，
+ * 包一层 Provider 得改动每处的嵌套括号，容易改坏；这样只加两行。
+ * 列表停下来时 `isScrollInProgress` 变 false，图片随即补加载。
  */
-fun Modifier.pauseImagesOnScroll(): Modifier = this
-    .onScrollStarted { scrollingNow.value = true }
-    .onScrollStopped { scrollingNow.value = false }
+@Composable
+fun TrackScrollForImages(state: LazyListState) {
+    LaunchedEffect(state) {
+        snapshotFlow { state.isScrollInProgress }.collect { scrollingNow.value = it }
+    }
+}
 
 /** 次要文字色：黑底上仍能看清的灰（#9A9AA2 对纯黑约 6.7:1） */
 val Muted = Color(0xFF9A9AA2)
@@ -241,6 +251,11 @@ fun RemoteImage(
     requestPx: Int = 300,
     /** 占位图标边长；图片没回来时不至于是一块死黑 */
     placeholder: Dp = 16.dp,
+    /** 自增即可强制重新加载（配合 [retryOnError] 做「点我重试」） */
+    reloadTick: Int = 0,
+    /** 取图失败时在图上叠一个可点的重试标记（播放页这种关键封面用） */
+    retryOnError: Boolean = false,
+    onRetryClick: () -> Unit = {},
     /**
      * 这张图是不是纯装饰（列表行、横滑卡里的封面）。
      *
@@ -250,14 +265,19 @@ fun RemoteImage(
     decorative: Boolean = false,
 ) {
     val loadEnabled = !decorative || LocalLoadListImages.current
-    var bitmap by remember(url, requestPx, loadEnabled) { mutableStateOf<ImageBitmap?>(null) }
+    val key = listOf(url, requestPx, loadEnabled, reloadTick)
+    var bitmap by remember(key) { mutableStateOf<ImageBitmap?>(null) }
+    // 只有「确实失败」才显示重试标记，否则刚进页面会闪一下红色
+    var failed by remember(key) { mutableStateOf(false) }
     val scrolling = scrollingNow.value
-    LaunchedEffect(url, requestPx, loadEnabled, scrolling) {
+    LaunchedEffect(url, requestPx, loadEnabled, scrolling, reloadTick) {
         if (!loadEnabled || url.isNullOrBlank()) return@LaunchedEffect
         // 兜底：万一「停止滚动」回调没来（比如滑动中切了页面），1.2s 后也照常加载，
         // 不至于整个界面永远只有占位图
         if (scrolling && bitmap == null) delay(1_200)
-        bitmap = loadImage(url, requestPx)
+        val result = loadImage(url, requestPx)
+        bitmap = result
+        failed = result == null
     }
     val shape = if (circle) CircleShape else RoundedCornerShape(corner)
     Box(
@@ -266,12 +286,30 @@ fun RemoteImage(
     ) {
         val image = bitmap
         if (image == null) {
-            Icon(
-                imageVector = MiuixIcons.Music,
-                contentDescription = null,
-                tint = Color(0xFF3C3C44),
-                modifier = Modifier.size(placeholder),
-            )
+            if (failed && retryOnError) {
+                // 封面拉不到时给一个明确的「点我重试」，而不是无声地显示一个音符占位
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF2A1A1E))
+                        .clickable(onClick = onRetryClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Refresh,
+                        contentDescription = "重新加载封面",
+                        tint = Color(0xFFFF8A8A),
+                        modifier = Modifier.size(placeholder * 0.8f),
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = MiuixIcons.Music,
+                    contentDescription = null,
+                    tint = Color(0xFF3C3C44),
+                    modifier = Modifier.size(placeholder),
+                )
+            }
         } else {
             androidx.compose.foundation.Image(
                 bitmap = image,
@@ -310,12 +348,20 @@ fun WatchScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (onBack != null) {
-                    Icon(
-                        imageVector = MiuixIcons.ChevronBackward,
-                        contentDescription = "返回",
-                        modifier = Modifier.size(20.dp).clickable(onClick = onBack),
-                        tint = Accent,
-                    )
+                    // 图标 22dp，可点区域撑到 34dp —— 返回是最常用的操作，不能点不准
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clickable(onClick = onBack),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = MiuixIcons.ChevronBackward,
+                            contentDescription = "返回",
+                            tint = Accent,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
                 Text(
                     text = title.orEmpty(),
@@ -418,16 +464,20 @@ fun SongRow(
             )
         }
         if (onMoreClick != null) {
-            Icon(
-                imageVector = MiuixIcons.More,
-                contentDescription = "更多操作",
-                tint = if (playing) Accent else Muted,
+            // 30dp 触摸区里画 18dp 的 ⋯：原来那种行尾小点在表盘上基本点不中
+            Box(
                 modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onMoreClick)
-                    .padding(3.dp),
-            )
+                    .size(30.dp)
+                    .clickable(onClick = onMoreClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.More,
+                    contentDescription = "更多操作",
+                    tint = if (playing) Accent else Muted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

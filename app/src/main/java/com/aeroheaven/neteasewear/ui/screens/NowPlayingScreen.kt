@@ -134,6 +134,8 @@ fun NowPlayingScreen(
     onHeartMode: () -> Unit,
     /** 查看播放队列 */
     onOpenQueue: () -> Unit,
+    /** 播放失败时重试当前歌曲 */
+    onRetry: () -> Unit,
 ) {
     val pager = rememberPagerState(pageCount = { PAGER_TABS.size })
     val scope = rememberCoroutineScope()
@@ -162,6 +164,7 @@ fun NowPlayingScreen(
                     onOpenActions = onOpenActions,
                     onHeartMode = onHeartMode,
                     onOpenQueue = onOpenQueue,
+                    onRetry = onRetry,
                 )
                 1 -> LyricsPage(
                     lyric = lyric,
@@ -197,16 +200,17 @@ fun NowPlayingScreen(
                 val selected = pager.currentPage == index
                 Text(
                     text = label,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     color = if (selected) Accent else Muted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .background(
                             if (selected) Color(0xFF1C1C21) else Color.Transparent,
-                            RoundedCornerShape(8.dp),
+                            RoundedCornerShape(9.dp),
                         )
                         .clickable { scope.launch { pager.animateScrollToPage(index) } }
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        // 手表上原来的 8x3 太难点，横向留白加大到 12dp
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
         }

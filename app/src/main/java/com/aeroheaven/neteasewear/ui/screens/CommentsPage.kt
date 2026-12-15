@@ -27,7 +27,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import com.aeroheaven.neteasewear.ui.components.pauseImagesOnScroll
+import com.aeroheaven.neteasewear.ui.components.TrackScrollForImages
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +89,9 @@ internal fun CommentsPage(
     edge: Dp,
     onReload: () -> Unit,
 ) {
+    // 评论头像在滚动期间不加载，停下来再补
+    val imgScrollState = rememberLazyListState()
+    TrackScrollForImages(imgScrollState)
     var selected by remember { mutableStateOf<Comment?>(null) }
     var replying by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
@@ -146,7 +150,8 @@ internal fun CommentsPage(
             }
             comments.isEmpty() -> EmptyBox(text = "还没有评论，说两句？")
             else -> LazyColumn(
-                modifier = Modifier.fillMaxWidth().pauseImagesOnScroll().padding(top = 16.dp),
+                state = imgScrollState,
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(horizontal = edge, vertical = 34.dp),
             ) {
@@ -311,9 +316,10 @@ private val NEW_COMMENT = Comment(0L, "", "", "", 0, 0L)
 private fun ActionText(text: String, onClick: () -> Unit) {
     Text(
         text = text,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         color = Accent,
-        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 5.dp),
+        // 横向 10 / 纵向 9：原来 6x5 在表盘上几乎点不中
+        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 9.dp),
     )
 }
 

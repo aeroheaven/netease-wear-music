@@ -134,12 +134,13 @@ fun MiniPlayer(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onToggle, minWidth = 32.dp, minHeight = 32.dp) {
+            // 44dp 触摸区：手表表面板上手指点 32dp 很容易偏
+            IconButton(onClick = onToggle, minWidth = 44.dp, minHeight = 44.dp) {
                 Icon(
                     imageVector = if (state.playing) MiuixIcons.Pause else MiuixIcons.Play,
                     contentDescription = "播放/暂停",
                     tint = Accent,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }

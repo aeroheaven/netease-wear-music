@@ -13,7 +13,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import com.aeroheaven.neteasewear.ui.components.pauseImagesOnScroll
+import com.aeroheaven.neteasewear.ui.components.TrackScrollForImages
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -81,6 +82,9 @@ fun SearchScreen(
     /** 长按歌曲弹出操作面板 */
     onLongPressSong: (Song) -> Unit = {},
 ) {
+    // 滚动期间暂停图片加载、停下再补图：见 Widgets.TrackScrollForImages
+    val imgScrollState = rememberLazyListState()
+    TrackScrollForImages(imgScrollState)
     val empty = songs.isEmpty() && playlists.isEmpty() && artists.isEmpty() && albums.isEmpty()
 
     // 顶部不再重复显示「搜索」两个字：页签本身就在搜索页，表盘纵向空间太金贵
@@ -125,7 +129,8 @@ fun SearchScreen(
             error != null -> EmptyBox(text = error)
 
             empty && (hot.isNotEmpty() || hotLoading) -> LazyColumn(
-                modifier = Modifier.fillMaxWidth().pauseImagesOnScroll().padding(top = 4.dp),
+                state = imgScrollState,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {

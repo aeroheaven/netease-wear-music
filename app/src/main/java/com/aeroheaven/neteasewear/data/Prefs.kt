@@ -56,13 +56,13 @@ class Prefs(context: Context) {
         set(value) = sp.edit { putBoolean(KEY_AUTO_FIT, value) }
 
     /**
-     * 列表页是否加载封面。
+     * 列表 / 歌单卡片是否加载封面，默认开 —— 歌单封面是识别歌单的主要依据，不该省。
      *
-     * 默认关：手表上一次列表要拉十几张图，网络请求 + base64 + 解码全在弱 CPU 上，
-     * 而这些封面在列表里只是装饰。关掉后列表走占位图，播放页 / 长按面板照常加载。
+     * 真正的性能保障是「滚动期间暂停加载」（见 Widgets.TrackScrollForImages），
+     * 滑动帧里一张图都不解，停下来才补。这个开关留给想进一步省流量 / 提流畅度的场景。
      */
     var listImages: Boolean
-        get() = sp.getBoolean(KEY_LIST_IMAGES, false)
+        get() = sp.getBoolean(KEY_LIST_IMAGES, true)
         set(value) = sp.edit { putBoolean(KEY_LIST_IMAGES, value) }
 
     /** 边缘留白（dp），给四角 R 角让位，0 ~ 24 */
@@ -81,6 +81,16 @@ class Prefs(context: Context) {
         set(value) = sp.edit { putInt(KEY_TERMS, value) }
 
     val termsAccepted: Boolean get() = termsVersion >= TERMS_VERSION
+
+    /**
+     * 返回栈存档（"Home,Songs,Player"）。
+     *
+     * 手表熄屏后进程常被回收，亮屏重建 Activity 时靠它回到用户离开时的那一页，
+     * 而不是每次都从首页重新开始。
+     */
+    var navHistory: String
+        get() = sp.getString(KEY_NAV, "").orEmpty()
+        set(value) = sp.edit { putString(KEY_NAV, value) }
 
     /** 最近播放（本地记录，最多 50 首） */
     private var recentJson: String
@@ -124,6 +134,7 @@ class Prefs(context: Context) {
         private const val KEY_TERMS = "terms_version"
         private const val KEY_PLAY_MODE = "play_mode"
         private const val KEY_RECENT = "recent_played"
+        private const val KEY_NAV = "nav_history"
 
         /** 协议版本：改这里就会让所有用户重新确认一次 */
         const val TERMS_VERSION = 1
