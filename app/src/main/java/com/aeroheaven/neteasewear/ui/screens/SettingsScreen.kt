@@ -60,6 +60,9 @@ fun SettingsScreen(
     edgeInset: Float,
     /** 列表 / 歌单是否加载封面 */
     listImages: Boolean = true,
+    /** 最近收到的按键码，用于诊断侧键不发 KEYCODE_BACK 的固件 */
+    recentKeys: String = "",
+    onClearKeys: () -> Unit = {},
     onListImagesChange: (Boolean) -> Unit = {},
     effectiveScale: Float,
     screenWidthDp: Int,
@@ -246,6 +249,17 @@ fun SettingsScreen(
                     leading = { Icon(MiuixIcons.Refresh, null, tint = Muted, modifier = Modifier.size(17.dp)) },
                     onClick = onClearCache,
                 )
+            }
+
+            if (recentKeys.isNotBlank()) {
+                item {
+                    NavRow(
+                        title = "最近按键",
+                        subtitle = recentKeys + " · 点此清空",
+                        leading = { Icon(MiuixIcons.Info, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                        onClick = onClearKeys,
+                    )
+                }
             }
 
             item {

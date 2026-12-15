@@ -515,6 +515,11 @@ fun NcmApp(
                 edgeInset = edgeInset,
                 listImages = listImages,
                 onListImagesChange = onListImagesChange,
+                recentKeys = prefs.recentKeys,
+                onClearKeys = {
+                    prefs.recentKeys = ""
+                    toast("按键记录已清空，再去按几下侧键")
+                },
                 effectiveScale = effectiveScale,
                 screenWidthDp = screenWidthDp,
                 screenHeightDp = screenHeightDp,

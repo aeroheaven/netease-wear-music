@@ -25,10 +25,13 @@ import com.aeroheaven.neteasewear.ui.fitScale
 
 class MainActivity : ComponentActivity() {
 
+    /** 需要在按键回调里写诊断信息，所以是成员而不是 onCreate 的局部变量 */
+    private lateinit var prefs: Prefs
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val prefs = Prefs(applicationContext)
+        prefs = Prefs(applicationContext)
         val repository = NcmRepository(prefs)
 
         // 连接后台播放服务（MediaSession）
@@ -123,6 +126,8 @@ class MainActivity : ComponentActivity() {
      *   避免同一次按键被算成两次返回。
      */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // 诊断：记下按过的键，设置页可查（杂牌固件的侧键键值各家不同）
+        if (event.repeatCount == 0) prefs.noteKey(keyCode)
         if (isCustomBackKey(keyCode) && event.repeatCount == 0) {
             customBackConsumed = Nav.handleSystemBack()
             if (customBackConsumed) return true

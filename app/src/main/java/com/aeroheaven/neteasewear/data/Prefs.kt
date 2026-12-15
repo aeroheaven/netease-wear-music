@@ -1,6 +1,7 @@
 package com.aeroheaven.neteasewear.data
 
 import android.content.Context
+import android.view.KeyEvent
 import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
@@ -92,6 +93,24 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_NAV, "").orEmpty()
         set(value) = sp.edit { putString(KEY_NAV, value) }
 
+    /**
+     * 最近收到的按键码（诊断用）。
+     *
+     * 杂牌手表固件的侧键不一定发 KEYCODE_BACK，光靠远程猜没用；
+     * 把它记下来显示在设置页，你在表上按几下就能直接告诉我键值。
+     */
+    var recentKeys: String
+        get() = sp.getString(KEY_RECENT_KEYS, "").orEmpty()
+        set(value) = sp.edit { putString(KEY_RECENT_KEYS, value) }
+
+    fun noteKey(keyCode: Int) {
+        val head = KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_")
+        val list = (listOf(head) + recentKeys.split(' ').filter { it.isNotBlank() })
+            .distinct()
+            .take(6)
+        recentKeys = list.joinToString(" ")
+    }
+
     /** 最近播放（本地记录，最多 50 首） */
     private var recentJson: String
         get() = sp.getString(KEY_RECENT, "[]") ?: "[]"
@@ -135,6 +154,7 @@ class Prefs(context: Context) {
         private const val KEY_PLAY_MODE = "play_mode"
         private const val KEY_RECENT = "recent_played"
         private const val KEY_NAV = "nav_history"
+        private const val KEY_RECENT_KEYS = "recent_keys"
 
         /** 协议版本：改这里就会让所有用户重新确认一次 */
         const val TERMS_VERSION = 1
