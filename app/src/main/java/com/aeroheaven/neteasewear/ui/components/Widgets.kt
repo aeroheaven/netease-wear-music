@@ -50,11 +50,10 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.layout.onSizeChanged
+import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -420,14 +419,16 @@ fun EmptyBox(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 圆形封面占位 */
-@Composable
 /**
  * 单行跑马灯：文字放不下时自动横向滚动，放得下就静止。
  *
- * 为什么只在少数地方用：滚动靠逐帧改 `graphicsLayer.translationX`，
- * 这是绘制阶段的变化，不触发重组、不重新排版，代价主要是 GPU 合成；
- * 但列表里几十行一起滚照样会把华强北那种 GPU 拖垮，所以列表行仍然用省略号。
+ * 只在少数几处用（播放页标题、迷你播放条、长按面板）：滚动本身是改
+ * `graphicsLayer.translationX`，属于绘制阶段，不触发重组也不重新排版，代价只是
+ * GPU 合成；但列表里几十行一起滚，华强北那种 GPU 照样会被拖垮，所以列表行仍用省略号。
+ *
+ * 宽度用 Text 自己的 `onTextLayout` 结果来量：`softWrap = false` 时布局结果报告的是
+ * 文字真实需求宽度（可以超过父级约束），比自己再测一遍更准，也不用担心
+ * TextMeasurer 各版本的参数差异。
  */
 @Composable
 fun MarqueeText(
@@ -439,57 +440,49 @@ fun MarqueeText(
     textAlign: TextAlign? = null,
 ) {
     val density = LocalDensity.current
-    val fontScale = density.fontScale
-    val measurer = rememberTextMeasurer()
-    val style = remember(fontSize, color, fontWeight) {
-        TextStyle(fontSize = fontSize, color = color, fontWeight = fontWeight)
-    }
     var viewportPx by remember { mutableStateOf(0) }
-    // 必须显式传 density / fontScale：measure() 默认按 Density(1f) 算，
-    // 那样 13.sp 会被当成 13px，在 320dpi 表上文字实际宽度是它的 2 倍，永远判不出溢出
-    val textWidthPx = remember(text, style, density.density, fontScale) {
-        runCatching {
-            measurer.measure(text, style, maxLines = 1, density = density, fontScale = fontScale)
-                .size.width.toFloat()
-        }.getOrDefault(0f)
+    var textWidthPx by remember { mutableStateOf(0) }
+    // 换文案时立刻作废上一次的测量，否则会先按旧长度滚一下
+    LaunchedEffect(text) { textWidthPx = 0 }
+    val overflowing = viewportPx > 0 && textWidthPx > viewportPx + 1
+    val offset = remember { Animatable(0f) }
+
+    LaunchedEffect(text, overflowing, viewportPx) {
+        if (!overflowing) {
+            offset.snapTo(0f)
+            return@LaunchedEffect
+        }
+        // 末尾多滚 12dp，不至于最后一个字贴着边框；速度按 24dp/s
+        val extra = with(density) { 12.dp.toPx() }
+        val speed = with(density) { 24.dp.toPx() }
+        val distance = textWidthPx - viewportPx + extra
+        while (isActive) {
+            delay(900)
+            // 再慢就显得像卡住，再快看不清
+            val duration = (distance / speed * 1000).toInt().coerceIn(900, 12_000)
+            offset.animateTo(-distance, tween(duration, easing = LinearEasing))
+            delay(1_500)
+            offset.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
+        }
     }
-    val overflowing = viewportPx > 0 && textWidthPx > viewportPx + 1f
 
     Box(
         modifier = modifier.clipToBounds().onSizeChanged { viewportPx = it.width },
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = if (textAlign == TextAlign.Center) Alignment.Center else Alignment.CenterStart,
     ) {
-        if (!overflowing) {
-            Text(
-                text = text,
-                style = style,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = textAlign,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            return@Box
-        }
-        val offset = remember { Animatable(0f) }
-        LaunchedEffect(text, overflowing, viewportPx) {
-            // 多滚 12dp，末尾不至于贴着边框
-            val distance = textWidthPx - viewportPx + with(density) { 12.dp.toPx() }
-            // 约 22dp/s，太慢显得卡、太快看不清
-            val durationMs = ((distance / with(density) { 22.dp.toPx() }) * 1000).toInt().coerceIn(900, 12_000)
-            while (isActive) {
-                delay(900)
-                offset.animateTo(-distance, tween(durationMs, easing = LinearEasing))
-                delay(1_600)
-                offset.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
-            }
-        }
         Text(
             text = text,
-            style = style,
+            fontSize = fontSize,
+            color = color,
+            fontWeight = fontWeight,
+            textAlign = textAlign,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.graphicsLayer { translationX = offset.value },
+            overflow = TextOverflow.Visible,
+            onTextLayout = { result -> textWidthPx = result.size.width },
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationX = offset.value },
         )
     }
 }
