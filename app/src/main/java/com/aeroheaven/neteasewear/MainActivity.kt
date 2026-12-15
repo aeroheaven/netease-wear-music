@@ -2,10 +2,12 @@ package com.aeroheaven.neteasewear
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.view.KeyEvent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.OnBackPressedCallback
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,6 +19,7 @@ import com.aeroheaven.neteasewear.data.NcmRepository
 import com.aeroheaven.neteasewear.data.Prefs
 import com.aeroheaven.neteasewear.player.PlayerHolder
 import com.aeroheaven.neteasewear.ui.NcmApp
+import com.aeroheaven.neteasewear.ui.Nav
 import com.aeroheaven.neteasewear.ui.NcmTheme
 import com.aeroheaven.neteasewear.ui.fitScale
 
@@ -38,6 +41,26 @@ class MainActivity : ComponentActivity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATION)
         }
+
+        // 返回键拦截。
+        //
+        // 只靠 Compose 的 BackHandler 不够：华强北这类 wear 固件的侧键不一定发标准
+        // KEYCODE_BACK（常见的是 ESCAPE / STEM_PRESS / HEADSET_HOOK），有的甚至直接
+        // 把 Activity 退到后台，用户看到的就是「在子页面按返回，一下回到首页」。
+        // 这里在 Activity 层兜住这些键，统一交给 Nav 出栈。
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (!Nav.handleSystemBack()) {
+                        // 已经在根页面：交还系统，正常退出
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                    }
+                }
+            },
+        )
 
         setContent {
             var uiScale by remember { mutableStateOf(prefs.uiScale) }
@@ -87,6 +110,51 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    /**
+     * 兜住非标准的「返回」键。
+     *
+     * 关键点：
+     * - `KEYCODE_BACK` **不在这里处理**。它是标准流程，由 OnBackPressedDispatcher
+     *   （上面注册的 callback + Compose 的 BackHandler）负责，手动拦截反而会造成
+     *   down / up 各退一层 —— 一次按键跳两级，看起来就是「一下子回到首页」。
+     * - 华强北这类固件的侧键常发 ESCAPE / MENU / STEM_* / HEADSETHOOK，
+     *   这些不会走 dispatcher，只在 **down** 事件上出栈一次，up 只负责消费掉，
+     *   避免同一次按键被算成两次返回。
+     */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (isCustomBackKey(keyCode) && event.repeatCount == 0) {
+            customBackConsumed = Nav.handleSystemBack()
+            if (customBackConsumed) return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (isCustomBackKey(keyCode)) {
+            val consumed = customBackConsumed
+            customBackConsumed = false
+            // 即使 down 阶段没退成功，也要把 up 吃掉，免得系统当作首页键退出应用
+            return consumed || super.onKeyUp(keyCode, event)
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    /** 这些键在这类表上被当成「返回」用，但不会进 OnBackPressedDispatcher */
+    private fun isCustomBackKey(keyCode: Int): Boolean = when (keyCode) {
+        KeyEvent.KEYCODE_ESCAPE,
+        KeyEvent.KEYCODE_MENU,
+        KeyEvent.KEYCODE_STEM_1,
+        KeyEvent.KEYCODE_STEM_2,
+        KeyEvent.KEYCODE_STEM_3,
+        KeyEvent.KEYCODE_HEADSETHOOK,
+        -> true
+
+        else -> false
+    }
+
+    /** 一次按键只允许出栈一次 */
+    private var customBackConsumed = false
 
     companion object {
         private const val REQ_NOTIFICATION = 1001

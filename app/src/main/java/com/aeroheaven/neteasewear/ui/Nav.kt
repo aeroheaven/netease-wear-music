@@ -5,16 +5,17 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import com.aeroheaven.neteasewear.data.Prefs
 import com.aeroheaven.neteasewear.ui.screens.RankEntry
 
 /**
  * 应用内的界面枚举与返回栈。
  *
  * 手表上没有系统级导航组件（`WearNavigator` 依赖 Data Layer，方壳表用不上），
- * 所以自己维护一个栈：`push` / `pop` / `reset`，返回键由 `BackHandler` 调 [Nav.pop]。
- *
- * 另外返回栈要能存档恢复：华强北这类表熄屏后进程常被回收，再亮屏时如果一律
- * `reset(Home)`，用户看到的就是「我只是按了个返回，怎么回到首页了」。
+ * 所以自己维护一个栈。**它是进程级单例，不放 remember / CompositionLocal 里**：
+ * 华强北那类固件的侧键经常不发标准 `KEYCODE_BACK`（发 ESCAPE、STEM，或者干脆
+ * 直接把 Activity 退到后台）。把栈放在 Activity 之外，Activity 层的按键拦截
+ * 才接得住返回动作，不会出现「按返回直接回主页」。
  */
 sealed interface Screen {
     data object Login : Screen
@@ -35,7 +36,7 @@ val RANKS = listOf(
     RankEntry(3779629L, "新歌榜", "最新上架的单曲"),
 )
 
-/** 存档用的稳定标识：用类名去掉 "$"，与 Kotlin 版本无关 */
+/** 存档用的稳定标识 */
 internal val Screen.tag: String get() = this::class.simpleName?.trimStart('$') ?: "Home"
 
 internal fun screenFromTag(tag: String): Screen? = when (tag) {
@@ -51,8 +52,9 @@ internal fun screenFromTag(tag: String): Screen? = when (tag) {
     else -> null
 }
 
-class Nav {
-    private val stack = mutableStateListOf<Screen>()
+object Nav {
+    private val stack: SnapshotStateList<Screen> = mutableStateListOf()
+
     var current by mutableStateOf<Screen>(Screen.Home)
         private set
 
@@ -61,6 +63,14 @@ class Nav {
 
     val canGoBack: Boolean get() = stack.isNotEmpty()
 
+    /**
+     * 是否有浮层占据屏幕（长按操作面板、协议页等）。
+     *
+     * 由界面层写入。为 true 时 Activity 不再自己消费返回键，
+     * 交给 Compose 的 BackHandler 先关浮层，避免两层抢同一次返回。
+     */
+    var hasOverlay by mutableStateOf(false)
+
     fun push(screen: Screen) {
         // 同一屏不重复入栈：连点几首歌会堆出一串 Player，返回时看起来像「按了没反应」
         if (current == screen) return
@@ -68,10 +78,25 @@ class Nav {
         current = screen
     }
 
+    /**
+     * 出栈一层。
+     *
+     * @return true 表示这次返回已被界面消化，不要再去结束 Activity
+     */
     fun pop(): Boolean {
         if (stack.isEmpty()) return false
         current = stack.removeAt(stack.lastIndex)
         return true
+    }
+
+    /**
+     * 系统返回的统一入口：有浮层时不抢，否则退一层。
+     *
+     * Compose 的 BackHandler 与 Activity 的按键拦截都走这里，行为完全一致。
+     */
+    fun handleSystemBack(): Boolean {
+        if (hasOverlay) return false
+        return pop()
     }
 
     fun reset(screen: Screen) {
@@ -83,15 +108,15 @@ class Nav {
     fun encode(): String = (stack + current).joinToString(",") { it.tag }
 
     /**
-     * 恢复存档的返回栈。
+     * 恢复存档的返回栈（进程被回收后重建时用）。
      *
-     * @return 是否恢复成功（空串或包含已废弃的界面名时返回 false）
+     * @return 是否恢复成功
      */
     fun restore(encoded: String): Boolean {
         if (encoded.isBlank()) return false
         val frames = encoded.split(',').mapNotNull { screenFromTag(it.trim()) }
         if (frames.isEmpty()) return false
-        // 登录页不该被恢复出来
+        // 只有首页没必要恢复
         if (frames.size == 1 && frames.first() == Screen.Home) return false
         stack.clear()
         stack.addAll(frames.dropLast(1))
@@ -99,6 +124,23 @@ class Nav {
         return true
     }
 
-    @Suppress("unused")
-    private fun debugStack(): SnapshotStateList<Screen> = stack
+    /**
+     * 启动时决定落在哪一页。
+     *
+     * 注意这里**不再无条件 reset(Home)**：有存档栈就回到离开的那一页，
+     * 播放页 / 队列页依赖播放状态，队列没了就退到它们的上一层。
+     */
+    fun restoreOnBoot(prefs: Prefs, loggedIn: Boolean, playable: Boolean) {
+        if (!loggedIn) {
+            reset(Screen.Login)
+            return
+        }
+        val saved = prefs.navHistory
+        val filtered = if (playable) {
+            saved
+        } else {
+            saved.split(',').filterNot { it.trim() == "Player" || it.trim() == "Queue" }.joinToString(",")
+        }
+        if (!restore(filtered)) reset(Screen.Home)
+    }
 }

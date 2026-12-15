@@ -72,7 +72,8 @@ fun NcmApp(
     onExit: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    val nav = remember { Nav() }
+    // 进程级单例：Activity 重建 / 固件乱发按键时栈都不会丢
+    val nav = Nav
 
     var booting by remember { mutableStateOf(true) }
     var termsAccepted by remember { mutableStateOf(prefs.termsAccepted) }
@@ -191,21 +192,9 @@ fun NcmApp(
             feed.loadHome()
             feed.loadMine()
         }
-        // 进程被回收后重建时，回到用户离开的那一页（比如播放页），
-        // 而不是一律跳首页 —— 这正是「按返回却回到主页」的主因
-        // 播放页与队列页依赖播放状态：进程被杀后队列已经没了，
-        // 把它们恢复出来只会让用户看到一页空白，所以这种情况下直接从上一层继续
-        val restorable = if (PlayerHolder.state.value.current != null) {
-            prefs.navHistory
-        } else {
-            prefs.navHistory.split(',')
-                .filterNot { it.trim() == "Player" || it.trim() == "Queue" }
-                .joinToString(",")
-        }
-        val restored = loggedIn && nav.restore(restorable)
-        if (!restored) {
-            nav.reset(if (loggedIn) Screen.Home else Screen.Login)
-        }
+        // 有存档栈就回到离开的那一页，不是一律跳首页；播放页 / 队列页
+        // 依赖播放状态，队列没了就退到它们的上一层
+        nav.restoreOnBoot(prefs, loggedIn, PlayerHolder.state.value.current != null)
         booting = false
     }
 
@@ -217,7 +206,12 @@ fun NcmApp(
         }
     }
 
-    // 返回键：先关长按面板，再出返回栈。少了这一步面板会挡住返回，或者直接从歌单页退到桌面
+    // 浮层（长按面板 / 协议回看）存在时告诉 Activity 层别抢这次返回。
+    // 放在 LaunchedEffect 里而不是直接赋值：组合期写快照状态容易触发额外重组
+    LaunchedEffect(actionSong != null, showingTerms) {
+        Nav.hasOverlay = actionSong != null || showingTerms
+    }
+
     BackHandler(enabled = actionSong != null || nav.canGoBack) {
         if (actionSong != null) {
             actionSong = null

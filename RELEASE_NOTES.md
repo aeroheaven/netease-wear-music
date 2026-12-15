@@ -1,4 +1,4 @@
-# v1.9.4 更新内容
+# v1.9.5 更新内容
 
 （本包合并了未发布的 v1.9.3）
 
@@ -39,7 +39,24 @@
 点了歌界面还停在歌单**。现在先跳播放页，跳过信息改用 toast 提示。
 同一页连续点击也不会再重复堆栈。
 
-## 5. 返回一律回到上一页，不再回到首页
+## 5. 返回一律回到上一页（v1.9.5 重做）
+
+> 上一版我判断成「熄屏后进程被回收」，方向错了。你澄清后重新查：问题是
+> **系统返回键压根没走到 Compose 的 BackHandler**，Activity 直接被结束/退到桌面，
+> 再打开自然就是首页。
+
+修正做法：
+
+- **返回栈改成进程级单例 `Nav`**，不再放在 `remember` 里 —— 组合重建、Activity 重建都不丢栈
+- **Activity 层直接拦截按键**：`ESCAPE / MENU / STEM_1..3 / HEADSETHOOK` 这些
+  华强北固件常拿来当「返回」用的键，过去完全不会进 OnBackPressedDispatcher，
+  现在统一交给 `Nav.handleSystemBack()` 出栈
+- **`KEYCODE_BACK` 仍走标准流程**（OnBackPressedDispatcher + Compose BackHandler），
+  不在 `onKeyDown` 里手动处理 —— 否则 down 和 up 各出一次栈，一次按键退两级，
+  反而会变成另一种「一下回到首页」
+- 长按面板 / 协议回看页这些浮层通过 `Nav.hasOverlay` 告知 Activity 层，避免两层抢同一次返回
+- 保留 v1.9.4 的栈存档（`Prefs.navHistory`）：真被系统杀进程时也能回到离开的那一页
+
 
 这是「按返回却回主页」的真正原因：手表熄屏后进程常被回收，亮屏重建界面时启动逻辑
 会无条件 `reset(Home)`，于是你离开时的页面全丢了。
