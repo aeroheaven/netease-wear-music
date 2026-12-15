@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import com.aeroheaven.neteasewear.ui.components.pauseImagesOnScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -82,7 +83,8 @@ fun SearchScreen(
 ) {
     val empty = songs.isEmpty() && playlists.isEmpty() && artists.isEmpty() && albums.isEmpty()
 
-    WatchScreen(title = "搜索", onBack = onBack) {
+    // 顶部不再重复显示「搜索」两个字：页签本身就在搜索页，表盘纵向空间太金贵
+    WatchScreen(onBack = onBack) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -92,6 +94,8 @@ fun SearchScreen(
                 onValueChange = onKeywordChange,
                 label = "歌曲名 / 歌手 / 专辑",
                 singleLine = true,
+                // label 直接当占位符用，否则它会显示在输入行上方，输入框看起来就是两行高
+                useLabelAsPlaceholder = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
                 modifier = Modifier.weight(1f),
@@ -121,7 +125,7 @@ fun SearchScreen(
             error != null -> EmptyBox(text = error)
 
             empty && (hot.isNotEmpty() || hotLoading) -> LazyColumn(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth().pauseImagesOnScroll().padding(top = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {

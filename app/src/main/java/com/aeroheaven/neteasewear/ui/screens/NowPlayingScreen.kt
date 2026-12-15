@@ -85,6 +85,8 @@ class CommentActions(
     val onLoadMore: () -> Unit = {},
     /** 是否还有更多可翻 */
     val canLoadMore: Boolean = false,
+    /** 正在翻下一页（只用于底部条目，不影响首屏） */
+    val loadingMore: Boolean = false,
 )
 
 /**

@@ -3,9 +3,16 @@
 > 每个 Release 的正文只写**本次**改动（见 [RELEASE_NOTES.md](RELEASE_NOTES.md)），
 > 完整历史集中在这里。README 不记录更新内容。
 
-最新版本：**v1.9.2**
+最新版本：**v1.9.3**
 
 ---
+
+## v1.9.3 真机三项：翻页不刷页 / 滚动暂停解图 / 搜索页单行无标题
+
+- 评论翻页拆出 `moreLoading`，列表原位续加载；到底提示
+- `Modifier.pauseImagesOnScroll()`：滚动期间完全不请求图片，1.2s 兜底
+- 歌曲行/歌单行去掉 clip 与 Card 交互源
+- 搜索页去掉「搜索」标题行，输入框用 label-as-placeholder 真正单行
 
 ## v1.9.2 列表不加载封面（可开关）
 

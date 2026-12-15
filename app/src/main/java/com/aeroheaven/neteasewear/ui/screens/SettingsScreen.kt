@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import com.aeroheaven.neteasewear.ui.components.pauseImagesOnScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -83,7 +84,7 @@ fun SettingsScreen(
 
     WatchScreen(title = "我的", onBack = onBack) {
         LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().pauseImagesOnScroll(),
             verticalArrangement = Arrangement.spacedBy(5.dp),
             contentPadding = PaddingValues(vertical = 2.dp),
         ) {

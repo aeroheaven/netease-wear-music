@@ -28,7 +28,10 @@ class CommentController(
     private val toast: (String) -> Unit,
 ) {
     var list by mutableStateOf<List<Comment>>(emptyList())
+    /** 首屏加载：列表为空时才用它占位 */
     var loading by mutableStateOf(false)
+    /** 翻页加载：只影响底部的「加载更多」条目，绝不能让整页变成加载态 */
+    var moreLoading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
 
     /** 某条评论的回复楼层 */
@@ -55,6 +58,7 @@ class CommentController(
         list = emptyList()
         error = null
         loading = true
+        moreLoading = false
         canLoadMore = false
         floor = emptyList()
         floorParent = null
@@ -73,8 +77,8 @@ class CommentController(
     /** 追加下一页。热门评论永远排在前面，翻页只是续上最新评论 */
     fun loadMore() {
         val id = songId
-        if (id == 0L || loading) return
-        loading = true
+        if (id == 0L || loading || moreLoading) return
+        moreLoading = true
         scope.launch {
             runCatching { repo.comments(id, loaded, PAGE_SIZE) }
                 .onSuccess { page ->
@@ -88,7 +92,7 @@ class CommentController(
                     }
                 }
                 .onFailure { toast(it.message ?: "加载更多失败") }
-            loading = false
+            moreLoading = false
         }
     }
 
@@ -202,6 +206,7 @@ class CommentController(
         onDelete = ::delete,
         onLoadMore = ::loadMore,
         canLoadMore = canLoadMore,
+        loadingMore = moreLoading,
     )
 
     private companion object {

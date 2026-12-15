@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.gestures.onScrollStopped
+import androidx.compose.foundation.gestures.onScrollStarted
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +81,26 @@ import com.aeroheaven.neteasewear.ui.SurfaceLow
 import java.net.HttpURLConnection
 import java.util.concurrent.ConcurrentHashMap
 import java.net.URL
+
+/**
+ * 全局「列表正在滚动」标记。
+ *
+ * 列表滚动的每一帧预算极紧（弱表上 16ms 都嫌多），而图片加载要走
+ * 「JNI 取字节 → Base64 解码 → BitmapFactory 解码 → 上传纹理」，
+ * 落在滚动帧里就是直接掉帧。所以滚动期间让 [RemoteImage] 完全不发请求，
+ * 停下来再补图；观感上只是图片晚半拍出现。
+ */
+private val scrollingNow = mutableStateOf(false)
+
+/**
+ * 挂到列表的 modifier 上即可让其中的图片在滚动期间暂停。
+ *
+ * 用一个全局标记而不是 CompositionLocal，是因为要覆盖的列表分散在五个界面，
+ * 包一层 Provider 得改动各自的嵌套结构，容易改坏；这里只加一个修饰符。
+ */
+fun Modifier.pauseImagesOnScroll(): Modifier = this
+    .onScrollStarted { scrollingNow.value = true }
+    .onScrollStopped { scrollingNow.value = false }
 
 /** 次要文字色：黑底上仍能看清的灰（#9A9AA2 对纯黑约 6.7:1） */
 val Muted = Color(0xFF9A9AA2)
@@ -229,8 +251,13 @@ fun RemoteImage(
 ) {
     val loadEnabled = !decorative || LocalLoadListImages.current
     var bitmap by remember(url, requestPx, loadEnabled) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(url, requestPx, loadEnabled) {
-        if (loadEnabled && !url.isNullOrBlank()) bitmap = loadImage(url, requestPx)
+    val scrolling = scrollingNow.value
+    LaunchedEffect(url, requestPx, loadEnabled, scrolling) {
+        if (!loadEnabled || url.isNullOrBlank()) return@LaunchedEffect
+        // 兜底：万一「停止滚动」回调没来（比如滑动中切了页面），1.2s 后也照常加载，
+        // 不至于整个界面永远只有占位图
+        if (scrolling && bitmap == null) delay(1_200)
+        bitmap = loadImage(url, requestPx)
     }
     val shape = if (circle) CircleShape else RoundedCornerShape(corner)
     Box(
@@ -357,10 +384,11 @@ fun SongRow(
     // 并订阅按压状态，几十行的列表在手表上就是几十份快照订阅，滚动时重组成本很高。
     // 视觉上用同一个圆角 + 容器色即可；按压反馈交给系统手势层，不再每行建交互源。
     Row(
+        // background(color, shape) 自带圆角裁剪，不用再叠一个 clip 节点：
+        // 列表里每行少一个绘制节点，滚动时合成成本明显一些
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(SurfaceLow)
+            .background(SurfaceLow, RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -27,6 +27,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import com.aeroheaven.neteasewear.ui.components.pauseImagesOnScroll
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -129,7 +130,7 @@ internal fun CommentsPage(
         }
 
         when {
-            loading -> EmptyBox(text = "加载评论…")
+            loading && comments.isEmpty() -> EmptyBox(text = "加载评论…")
             error != null -> Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.Center,
@@ -145,7 +146,7 @@ internal fun CommentsPage(
             }
             comments.isEmpty() -> EmptyBox(text = "还没有评论，说两句？")
             else -> LazyColumn(
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                modifier = Modifier.fillMaxWidth().pauseImagesOnScroll().padding(top = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(horizontal = edge, vertical = 34.dp),
             ) {
@@ -155,14 +156,25 @@ internal fun CommentsPage(
                 if (actions.canLoadMore) {
                     item(key = "load-more") {
                         Text(
-                            text = if (loading) "加载中…" else "加载更多评论",
+                            text = if (actions.loadingMore) "加载中…" else "加载更多评论",
                             fontSize = 11.sp,
                             color = Accent,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = !loading, onClick = actions.onLoadMore)
+                                .clickable(enabled = !actions.loadingMore, onClick = actions.onLoadMore)
                                 .padding(vertical = 8.dp),
+                        )
+                    }
+                }
+                if (!actions.canLoadMore && comments.isNotEmpty()) {
+                    item(key = "no-more") {
+                        Text(
+                            text = "到这里就没有了",
+                            fontSize = 9.sp,
+                            color = Muted,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                         )
                     }
                 }

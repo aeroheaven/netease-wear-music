@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import com.aeroheaven.neteasewear.ui.SurfaceLow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import com.aeroheaven.neteasewear.ui.components.pauseImagesOnScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,40 +60,41 @@ fun PlaylistListScreen(
             }
             playlists.isEmpty() -> EmptyBox(text = emptyText)
             else -> LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().pauseImagesOnScroll(),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
                 items(playlists, key = { it.id }) { playlist ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 12.dp,
-                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                        onClick = { onOpen(playlist) },
+                    // 与歌曲行同理：不用 Miuix Card，避免每行一个交互源
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(SurfaceLow, RoundedCornerShape(12.dp))
+                            .clickable { onOpen(playlist) }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RemoteImage(
-                                url = playlist.cover,
-                    decorative = true,
-                                modifier = Modifier.size(32.dp),
-                                corner = 8.dp,
+                        RemoteImage(
+                            url = playlist.cover,
+                            decorative = true,
+                            modifier = Modifier.size(32.dp),
+                            corner = 8.dp,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f).padding(start = 8.dp),
+                        ) {
+                            Text(
+                                text = playlist.name,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            androidx.compose.foundation.layout.Column(
-                                modifier = Modifier.weight(1f).padding(start = 8.dp),
-                            ) {
-                                Text(
-                                    text = playlist.name,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = playlist.sizeLabel,
-                                    fontSize = 11.sp,
-                                    color = Muted,
-                                    maxLines = 1,
-                                )
-                            }
+                            Text(
+                                text = playlist.sizeLabel,
+                                fontSize = 11.sp,
+                                color = Muted,
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
