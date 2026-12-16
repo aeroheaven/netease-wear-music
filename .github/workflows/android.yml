@@ -28,6 +28,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Restore prebuilt native libs
+        id: libs-cache
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/jniLibs
+          # 只有 core/ 下的 Rust 源码变了才需要重编（纯 Kotlin 改动命中缓存，整段跳过）
+          key: ${{ runner.os }}-jni-${{ hashFiles('core/src/**', 'core/Cargo.toml', 'core/Cargo.lock') }}
+
+
+
       # Gradle 依赖缓存。之前只有 cargo 有缓存，每次构建都要重新从 Maven Central /
       # dl.google.com 拉 buildscript 依赖，GitHub Runner 到那边偶发抽风就会报
       # "Could not resolve org.jetbrains.kotlin:..."，整条流水线白跑十几分钟。
@@ -88,14 +98,6 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
-
-      - name: Restore prebuilt native libs
-        id: libs-cache
-        uses: actions/cache@v4
-        with:
-          path: app/src/main/jniLibs
-          # 只有 core/ 下的 Rust 源码变了才需要重编（纯 Kotlin 改动命中缓存，整段跳过）
-          key: ${{ runner.os }}-jni-${{ hashFiles('core/src/**', 'core/Cargo.toml', 'core/Cargo.lock') }}
 
       - name: Cache cargo
         if: steps.libs-cache.outputs.cache-hit != 'true'
