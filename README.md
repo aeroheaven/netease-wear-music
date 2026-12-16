@@ -208,3 +208,24 @@ SHA256: 51:F8:B4:0C:11:A8:3D:B8:D7:25:A2:AA:70:87:AA:69:CE:99:48:33:79:68:F3:F2:
 ## License
 
 GPL-3.0-or-later，见 [LICENSE](LICENSE)。
+## CI 构建为什么快一点了
+
+一次 main 推送的耗时大致是这样分配的（`ubuntu-latest`，实测）：
+
+| 步骤 | 冷缓存 | 命中缓存 |
+|---|---|---|
+| Install SDK components | 25s | 25s（runner 已预装，只补缺失） |
+| Restore prebuilt native libs | miss | **hit → 下面两步全跳过** |
+| Install cargo-ndk | 24s | 0s |
+| Build Rust core（arm64 + armv7） | 61s | 0s |
+| Build APK | 47s | ~45s |
+
+关键做法：
+
+- `app/src/main/jniLibs` 以 `core/src/** + Cargo.toml + Cargo.lock` 的哈希为 key 缓存，
+  **只改 Kotlin 时整段 Rust 流程不跑**
+- Rust 用 `lto = "thin"` + `codegen-units = 16`：fat LTO 只省几十 KB，每轮多等两三分钟
+- 只编 `arm64-v8a` / `armeabi-v7a`（手表真机全是 ARM），APK 直接小 2.7MB
+- `org.gradle.configuration-cache` + `kotlin.compiler.execution.strategy=in-process` + 复用 daemon
+- Gradle 依赖与 wrapper 走 `actions/cache`，顺带挡住 Runner 到 Maven 的网络抖动
+
