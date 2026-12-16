@@ -45,7 +45,7 @@ private const val SCREEN_SHAPE_ROUND = 2
 /** 边缘留白（dp），给四角 R 角让位 */
 val LocalEdgeInset = staticCompositionLocalOf { 10.dp }
 
-/** 列表类界面是否真的去加载封面图（默认 false，见 Prefs.listImages） */
+/** 列表里的「歌单/榜单封面」是否真的去加载（默认 true，见 Prefs.listImages）；歌曲封面不进列表 */
 val LocalLoadListImages = staticCompositionLocalOf { true }
 
 /** 屏幕形状：圆屏 / 方屏 */

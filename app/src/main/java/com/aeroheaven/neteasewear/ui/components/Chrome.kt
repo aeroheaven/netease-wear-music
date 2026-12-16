@@ -22,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -123,6 +124,8 @@ fun MiniPlayer(
                 .padding(horizontal = edge * 0.5f, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // 迷你条是「正在播放」的常驻控件，整屏只有这一张、且只在切歌时换，
+            // 不随列表滚动重组，所以它不受「歌单显示封面」开关约束，也不属于列表加载。
             RemoteImage(url = song.cover, modifier = Modifier.size(28.dp), circle = true, requestPx = 130)
             Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
                 MarqueeText(text = song.name, fontSize = 11.sp)
@@ -207,12 +210,19 @@ fun SectionHeader(title: String, action: String? = null, onAction: (() -> Unit)?
     }
 }
 
-/** 顶部横滑大卡（每日推荐 / 热歌榜 / 飙升榜） */
+/**
+ * 顶部横滑大卡（每日推荐 / 心动模式 / 榜单）。
+ *
+ * 这里刻意**不加载任何图片**：这几张卡的封面原本取自「本列表第一首歌」的 cover，
+ * 属于歌曲图。歌曲封面只在播放页和操作弹窗里加载，列表位一律用图标 + 渐变换取
+ * 同等的视觉分量——少一次 JNI 取图与解码，横向滑动就不掉帧了。
+ */
 @Composable
 fun FeatureCard(
     title: String,
     subtitle: String,
-    cover: String?,
+    icon: ImageVector,
+    tint: Color,
     onClick: () -> Unit,
 ) {
     Card(
@@ -221,17 +231,29 @@ fun FeatureCard(
         insideMargin = PaddingValues(0.dp),
         onClick = onClick,
     ) {
-        Box {
-            RemoteImage(
-                url = cover,
-                modifier = Modifier.fillMaxWidth().height(70.dp),
-                corner = 0.dp,
-                decorative = true,
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(70.dp)
+                .background(
+                    Brush.linearGradient(
+                        listOf(tint.copy(alpha = 0.46f), tint.copy(alpha = 0.10f)),
+                    ),
+                ),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.94f),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 10.dp)
+                    .size(26.dp),
             )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(4.dp)
+                    .padding(5.dp)
                     .size(18.dp)
                     .background(Accent, CircleShape),
                 contentAlignment = Alignment.Center,

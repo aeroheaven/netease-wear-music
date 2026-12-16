@@ -40,6 +40,34 @@ import com.aeroheaven.neteasewear.ui.components.SongRow
 import com.aeroheaven.neteasewear.ui.components.TopTabs
 import com.aeroheaven.neteasewear.ui.components.WatchScreen
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Album
+import top.yukonga.miuix.kmp.icon.extended.ExpandLess
+import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
+import top.yukonga.miuix.kmp.icon.extended.Music
+import top.yukonga.miuix.kmp.icon.extended.Promotions
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+
+/** 首页大卡的固定配色：不再依赖网络图片，靠颜色区分入口 */
+private val FeatureDaily = Color(0xFF8E6CFF)
+private val FeatureHeart = Color(0xFFFF5C7A)
+private val RankHot = Color(0xFFFF8A3D)
+private val RankRising = Color(0xFF33C08A)
+private val RankNew = Color(0xFF43A4FF)
+
+/** 榜单图标：热歌榜/飙升榜/新歌榜各给一个，认得出就行 */
+private fun rankIcon(id: Long): ImageVector = when (id) {
+    19723756L -> MiuixIcons.ExpandLess
+    3779629L -> MiuixIcons.Album
+    else -> MiuixIcons.Music
+}
+
+private fun rankTint(id: Long): Color = when (id) {
+    19723756L -> RankRising
+    3779629L -> RankNew
+    else -> RankHot
+}
 
 data class RankEntry(val id: Long, val name: String, val subtitle: String)
 
@@ -123,15 +151,19 @@ fun HomeScreen(
                             FeatureCard(
                                 title = "每日推荐",
                                 subtitle = "今日限定好歌推荐",
-                                cover = dailySongs.firstOrNull()?.cover,
+                                icon = MiuixIcons.Promotions,
+                                tint = FeatureDaily,
                                 onClick = onOpenDaily,
                             )
                         }
                         item(key = "heart") {
                             FeatureCard(
                                 title = "心动模式",
-                                subtitle = "边听边换，不用挑歌",
-                                cover = nowPlaying.current?.cover ?: dailySongs.firstOrNull()?.cover,
+                                // 以前这里放的是「当前歌曲封面」，改成歌名文字：既保住信息又不取图
+                                subtitle = nowPlaying.current?.let { "正在听 ${it.name}" }
+                                    ?: "边听边换，不用挑歌",
+                                icon = MiuixIcons.FavoritesFill,
+                                tint = FeatureHeart,
                                 onClick = onHeartMode,
                             )
                         }
@@ -140,7 +172,8 @@ fun HomeScreen(
                                 FeatureCard(
                                     title = rank.name,
                                     subtitle = rank.subtitle,
-                                    cover = hotSongs.firstOrNull()?.cover,
+                                    icon = rankIcon(rank.id),
+                                    tint = rankTint(rank.id),
                                     onClick = { onOpenRank(rank) },
                                 )
                             }
