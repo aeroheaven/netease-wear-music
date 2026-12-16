@@ -220,31 +220,6 @@ fun NcmApp(
         }
     }
 
-    /**
-     * 打开「我喜欢的音乐」。
-     *
-     * id 集合来自账号接口（`song/like/get`），曲名再用 `songDetail` 按同一顺序补齐 ——
-     * 服务器不保证这个列表有序，所以不要假装它是「最近喜欢的」。
-     */
-    fun openLiked() {
-        if (!LikesHolder.synced) {
-            feed.refreshLikes(force = true)
-            toast("正在同步收藏，稍后再点一次")
-            return
-        }
-        val ids = LikesHolder.ids.toList()
-        if (ids.isEmpty()) {
-            songsTitle = "我喜欢的音乐"
-            currentPlaylistId = 0L
-            songs = emptyList()
-            songsLoading = false
-            songsError = "这个账号还没有红心歌曲"
-            nav.push(Screen.Songs)
-            return
-        }
-        loadSongs("我喜欢的音乐") { repo.detailSongs(ids) }
-    }
-
     /** 打开最近播放（本机记录，最多 40 首，只存 id / 曲名 / 歌手 / 时长 / 封面） */
     fun openRecent() {
         val list = prefs.recentList()
@@ -274,6 +249,31 @@ fun NcmApp(
                 .onFailure { songsError = it.message ?: "加载失败" }
             songsLoading = false
         }
+    }
+
+    /**
+     * 打开「我喜欢的音乐」。
+     *
+     * id 集合来自账号接口（`song/like/get`），曲名再用 `songDetail` 按同一顺序补齐 ——
+     * 服务器不保证这个列表有序，所以不要假装它是「最近喜欢的」。
+     */
+    fun openLiked() {
+        if (!LikesHolder.synced) {
+            feed.refreshLikes(force = true)
+            toast("正在同步收藏，稍后再点一次")
+            return
+        }
+        val ids = LikesHolder.ids.toList()
+        if (ids.isEmpty()) {
+            songsTitle = "我喜欢的音乐"
+            currentPlaylistId = 0L
+            songs = emptyList()
+            songsLoading = false
+            songsError = "这个账号还没有红心歌曲"
+            nav.push(Screen.Songs)
+            return
+        }
+        loadSongs("我喜欢的音乐") { repo.detailSongs(ids) }
     }
 
     fun playSong(song: Song, queue: List<Song>) {
