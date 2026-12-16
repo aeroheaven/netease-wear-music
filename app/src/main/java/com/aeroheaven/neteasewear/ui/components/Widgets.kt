@@ -166,8 +166,22 @@ private val imageScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  */
 private val decodePermits = java.util.concurrent.Semaphore(4)
 
+/**
+ * 请求尺寸归到固定档位。
+ *
+ * 缓存 key 里带着像素尺寸，各处随手写的 requestPx（130 / 250 / 300 / 340…）会让**同一张封面**
+ * 生成好几个 key、各下一遍。归到 4 档后同尺寸复用，弱网下少一半图片流量。
+ */
+private fun coverSizePx(requestPx: Int): Int = when {
+    requestPx <= 150 -> 150
+    requestPx <= 260 -> 260
+    requestPx <= 380 -> 380
+    else -> 480
+}
+
 private suspend fun loadImage(rawUrl: String, requestPx: Int): ImageBitmap? {
-    val url = if (rawUrl.contains("?")) rawUrl else "$rawUrl?param=${requestPx}y$requestPx"
+    val sized = coverSizePx(requestPx)
+    val url = if (rawUrl.contains("?")) rawUrl else "$rawUrl?param=${sized}y$sized"
     imageCache.get(url)?.let { return it }
     val failed = failedAt[url]
     if (failed != null && System.currentTimeMillis() - failed < FAIL_COOLDOWN_MS) return null
