@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import com.aeroheaven.neteasewear.ui.components.TrackScrollForImages
-import androidx.compose.foundation.lazy.rememberLazyListState
+import com.aeroheaven.neteasewear.ui.components.tightListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,8 +115,12 @@ fun HomeScreen(
     onRetry: () -> Unit,
 ) {
     // 滚动期间暂停图片加载、停下再补图：见 Widgets.TrackScrollForImages
-    val imgScrollState = rememberLazyListState()
-    TrackScrollForImages(imgScrollState)
+    // tightListState 把视口外的预渲染窗口从「一整屏」收到约一行：
+    // 手表上一屏 6~8 行，默认窗口等于白备十几行节点 + 十几份图片请求
+    val imgScrollState = tightListState()
+    val featureRowState = tightListState(ahead = 110.dp, behind = 70.dp)
+    val playlistRowState = tightListState(ahead = 110.dp, behind = 70.dp)
+    TrackScrollForImages(imgScrollState, featureRowState, playlistRowState)
     WatchScreen {
         TopTabs(tabs = TABS, selected = tab, onSelect = onTabChange)
 
@@ -144,6 +148,7 @@ fun HomeScreen(
             ) {
                 item {
                     LazyRow(
+                        state = featureRowState,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
                     ) {
@@ -185,10 +190,11 @@ fun HomeScreen(
 
                 item {
                     LazyRow(
+                        state = playlistRowState,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(horizontal = 2.dp),
                     ) {
-                        items(playlists.take(10), key = { it.id }) { playlist ->
+                        items(playlists.take(10), key = { it.id }, contentType = { "pl" }) { playlist ->
                             PlaylistCard(playlist) { onOpenPlaylist(playlist) }
                         }
                     }
@@ -234,7 +240,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
-                items(myPlaylists, key = { it.id }) { playlist ->
+                items(myPlaylists, key = { it.id }, contentType = { "pl" }) { playlist ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -268,7 +274,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
-                items(ranks, key = { it.id }) { rank ->
+                items(ranks, key = { it.id }, contentType = { "rank" }) { rank ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

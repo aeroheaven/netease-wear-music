@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import com.aeroheaven.neteasewear.ui.components.tightListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -89,7 +89,7 @@ internal fun CommentsPage(
     onReload: () -> Unit,
 ) {
     // 评论头像在滚动期间不加载，停下来再补
-    val imgScrollState = rememberLazyListState()
+    val imgScrollState = tightListState()
     TrackScrollForImages(imgScrollState)
     var selected by remember { mutableStateOf<Comment?>(null) }
     var replying by remember { mutableStateOf(false) }
@@ -123,7 +123,7 @@ internal fun CommentsPage(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         contentPadding = PaddingValues(vertical = 4.dp),
                     ) {
-                        itemsIndexed(floor, key = { index, c -> "f-$index-${c.id}" }) { _, item ->
+                        itemsIndexed(floor, key = { index, c -> "f-$index-${c.id}" }, contentType = { _, _ -> "floor" }) { _, item ->
                             CommentRow(item, small = true) { }
                         }
                     }
@@ -154,7 +154,7 @@ internal fun CommentsPage(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(horizontal = edge, vertical = 34.dp),
             ) {
-                itemsIndexed(comments, key = { index, c -> "c-$index-${c.id}" }) { _, comment ->
+                itemsIndexed(comments, key = { index, c -> "c-$index-${c.id}" }, contentType = { _, _ -> "cmt" }) { _, comment ->
                     CommentRow(comment) { selected = comment }
                 }
                 if (actions.canLoadMore) {

@@ -42,14 +42,55 @@ class RecommendController(
     var mineLoading by mutableStateOf(false)
     var mineError by mutableStateOf<String?>(null)
 
-    /** 我喜欢的音乐 id 集合，播放页与长按面板共用 */
-    var likedIds by mutableStateOf<Set<Long>>(emptySet())
+    /** 我喜欢的音乐 id 集合；真正的存储在全局 [LikesHolder]，列表行也直接读它 */
+    var likedIds: Set<Long>
+        get() = LikesHolder.ids
+        private set(value) {
+            LikesHolder.replace(value)
+        }
+
+    /** 红心列表的同步状态，设置页要显示，否则失败时只能靠猜 */
+    var likesLoading by mutableStateOf(false)
         private set
+
+    var likesError by mutableStateOf<String?>(null)
+        private set
+
+    /**
+     * 拉「我喜欢的音乐」（账号数据，接口 `song/like/get`）。
+     *
+     * 这一步原来只在 [loadMine] 里做，而 [loadMine] 有「歌单已缓存就返回」的短路：
+     * 结果只要进过一次「我的」，红心列表就再也不刷新；一次都没进则永远是空集合，
+     * 播放页 / 长按面板上显示的红心状态全是错的。现在由 [loadHome] 直接触发。
+     */
+    fun refreshLikes(force: Boolean = false) {
+        if (likesLoading || (LikesHolder.synced && !force)) return
+        likesLoading = true
+        likesError = null
+        scope.launch {
+            // 接口只认 uid，没存过就先补一次 profile
+            if (prefs.uid.isBlank()) {
+                runCatching { repo.refreshProfile() }
+            }
+            runCatching { repo.likedIds() }
+                .onSuccess { likedIds = it }
+                .onFailure { likesError = it.message ?: "收藏状态同步失败" }
+            likesLoading = false
+        }
+    }
+
+    /** 换账号 / 退出登录必须清空，否则下一个人会看到上一个人的红心 */
+    fun resetLikes() {
+        LikesHolder.clear()
+        likesLoading = false
+        likesError = null
+    }
 
     fun loadHome() {
         if (loading) return
         loading = true
         error = null
+        refreshLikes()
         scope.launch {
             val daily = async { runCatching { repo.recommendSongs() }.getOrDefault(emptyList()) }
             val hot = async {
@@ -72,9 +113,7 @@ class RecommendController(
         if (myPlaylists.isNotEmpty() && !force) return
         mineLoading = true
         mineError = null
-        scope.launch {
-            runCatching { repo.likedIds() }.onSuccess { likedIds = it }
-        }
+        refreshLikes(force = force)
         scope.launch {
             if (prefs.uid.isBlank()) {
                 runCatching { repo.refreshProfile() }
@@ -92,11 +131,9 @@ class RecommendController(
         scope.launch {
             runCatching { repo.like(song.id, !nowLiked) }
                 .onSuccess {
-                    if (nowLiked) {
-                        likedIds = likedIds - song.id
-                    } else {
-                        likedIds = likedIds + song.id
-                    }
+                    // 只动这一条。整体 replace 会把「已同步」标记置真，
+                    // 那样第一次同步失败之后就再也不会重试了
+                    LikesHolder.set(song.id, !nowLiked)
                     onDone(if (nowLiked) "已取消喜欢" else "已加入我喜欢的音乐")
                 }
                 .onFailure { onFail(it.message ?: "操作失败") }

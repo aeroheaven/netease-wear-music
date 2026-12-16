@@ -13,7 +13,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import com.aeroheaven.neteasewear.ui.components.TrackScrollForImages
-import androidx.compose.foundation.lazy.rememberLazyListState
+import com.aeroheaven.neteasewear.ui.components.tightListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,9 +42,11 @@ fun SongListScreen(
     onPlayAll: () -> Unit = {},
     /** 正在播放的那首在本列表里的位置，用来显示「继续播放」还是「播放全部」 */
     playingHere: Boolean = false,
+    /** 「最近播放」页给的清空入口；其它列表传 null 就不显示 */
+    onClearList: (() -> Unit)? = null,
 ) {
     // 滚动期间暂停图片加载、停下再补图：见 Widgets.TrackScrollForImages
-    val imgScrollState = rememberLazyListState()
+    val imgScrollState = tightListState()
     TrackScrollForImages(imgScrollState)
     WatchScreen(title = title, onBack = onBack) {
         when {
@@ -72,6 +74,18 @@ fun SongListScreen(
                         maxLines = 1,
                         modifier = Modifier.padding(start = 6.dp),
                     )
+                    if (onClearList != null) {
+                        Text(
+                            text = "清空",
+                            fontSize = 11.sp,
+                            color = Color(0xFFFF6B6B),
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clickable(onClick = onClearList)
+                                .background(Color(0xFF1C1C21), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                        )
+                    }
                 }
                 LazyColumn(
                     state = imgScrollState,
@@ -79,7 +93,7 @@ fun SongListScreen(
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                     contentPadding = PaddingValues(top = 2.dp, bottom = 8.dp),
                 ) {
-                    itemsIndexed(songs, key = { index, song -> "${song.id}-$index" }) { index, song ->
+                    itemsIndexed(songs, key = { index, song -> "${song.id}-$index" }, contentType = { _, _ -> "song" }) { index, song ->
                         SongRow(
                             index = index,
                             song = song,

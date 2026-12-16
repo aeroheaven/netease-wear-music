@@ -14,7 +14,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import com.aeroheaven.neteasewear.ui.components.TrackScrollForImages
-import androidx.compose.foundation.lazy.rememberLazyListState
+import com.aeroheaven.neteasewear.ui.components.tightListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -83,7 +83,7 @@ fun SearchScreen(
     onLongPressSong: (Song) -> Unit = {},
 ) {
     // 滚动期间暂停图片加载、停下再补图：见 Widgets.TrackScrollForImages
-    val imgScrollState = rememberLazyListState()
+    val imgScrollState = tightListState()
     TrackScrollForImages(imgScrollState)
     val empty = songs.isEmpty() && playlists.isEmpty() && artists.isEmpty() && albums.isEmpty()
 
@@ -142,7 +142,7 @@ fun SearchScreen(
                         modifier = Modifier.padding(start = 2.dp, top = 2.dp, bottom = 4.dp),
                     )
                 }
-                itemsIndexed(hot) { index, word ->
+                itemsIndexed(hot, key = { index, _ -> "h-$index" }, contentType = { _, _ -> "hot" }) { index, word ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -169,7 +169,7 @@ fun SearchScreen(
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
                 when (tab) {
-                    0 -> itemsIndexed(songs, key = { index, song -> "${song.id}-$index" }) { index, song ->
+                    0 -> itemsIndexed(songs, key = { index, song -> "${song.id}-$index" }, contentType = { _, _ -> "song" }) { index, song ->
                         SongRow(
                             index = index,
                             song = song,
@@ -180,18 +180,18 @@ fun SearchScreen(
                         )
                     }
 
-                    1 -> items(playlists, key = { "pl-${it.id}" }) { playlist ->
+                    1 -> items(playlists, key = { "pl-${it.id}" }, contentType = { "pl" }) { playlist ->
                         EntryRow(
                             title = playlist.name,
                             subtitle = playlist.byLine,
                         ) { onOpenPlaylist(playlist) }
                     }
 
-                    2 -> items(artists, key = { "ar-${it.id}" }) { artist ->
+                    2 -> items(artists, key = { "ar-${it.id}" }, contentType = { "ar" }) { artist ->
                         EntryRow(title = artist.name, subtitle = "歌手") { onOpenArtist(artist) }
                     }
 
-                    else -> items(albums, key = { "al-${it.id}" }) { album ->
+                    else -> items(albums, key = { "al-${it.id}" }, contentType = { "al" }) { album ->
                         EntryRow(title = album.name, subtitle = album.artist) { onOpenAlbum(album) }
                     }
                 }

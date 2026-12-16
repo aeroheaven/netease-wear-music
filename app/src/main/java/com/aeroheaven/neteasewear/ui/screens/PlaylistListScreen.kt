@@ -15,7 +15,7 @@ import com.aeroheaven.neteasewear.ui.SurfaceLow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import com.aeroheaven.neteasewear.ui.components.TrackScrollForImages
-import androidx.compose.foundation.lazy.rememberLazyListState
+import com.aeroheaven.neteasewear.ui.components.tightListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,7 +43,7 @@ fun PlaylistListScreen(
     onOpen: (Playlist) -> Unit,
 ) {
     // 滚动期间暂停图片加载、停下再补图：见 Widgets.TrackScrollForImages
-    val imgScrollState = rememberLazyListState()
+    val imgScrollState = tightListState()
     TrackScrollForImages(imgScrollState)
     WatchScreen(title = title, onBack = onBack) {
         when {
@@ -69,7 +69,7 @@ fun PlaylistListScreen(
                 verticalArrangement = Arrangement.spacedBy(5.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
-                items(playlists, key = { it.id }) { playlist ->
+                items(playlists, key = { it.id }, contentType = { "pl" }) { playlist ->
                     // 与歌曲行同理：不用 Miuix Card，避免每行一个交互源
                     Row(
                         modifier = Modifier

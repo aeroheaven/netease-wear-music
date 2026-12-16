@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import com.aeroheaven.neteasewear.ui.components.tightListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -109,7 +109,7 @@ internal fun LyricsPage(
         return
     }
 
-    val listState = rememberLazyListState()
+    val listState = tightListState()
     // 歌词只需要知道「现在第几句」，不需要 200ms 的进度精度。
     // 所以量化到 500ms 再写状态（整页重组从每秒 5 次降到 2 次），
     // 并且手指正在翻歌词时干脆不刷新——否则刷新会和手势抢帧，还把列表拽回当前句。

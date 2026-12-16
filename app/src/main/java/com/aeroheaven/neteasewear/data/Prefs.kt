@@ -4,7 +4,6 @@ import android.content.Context
 import android.view.KeyEvent
 import androidx.core.content.edit
 import org.json.JSONArray
-import org.json.JSONObject
 
 /** 轻量偏好存储：登录态、音质、账号信息 */
 class Prefs(context: Context) {
@@ -111,31 +110,87 @@ class Prefs(context: Context) {
         recentKeys = list.joinToString(" ")
     }
 
-    /** 最近播放（本地记录，最多 50 首） */
-    private var recentJson: String
-        get() = sp.getString(KEY_RECENT, "[]") ?: "[]"
+    /**
+     * 最近播放（本地记录，最多 40 首）。
+     *
+     * 存储刻意做成「一行一首」的紧凑文本而不是 JSON：一条 JSON 光键名和引号
+     * 就要多写 `{"id":123,"name":"...","artist":"..."}` 这些固定开销，
+     * 40 条能差出好几 KB，而手表的 SharedPreferences 是整个文件重写的。
+     * 只保留播放列表真正用得上的字段：id / 曲名 / 歌手 / 时长 / 封面。
+     */
+    private var recentRaw: String
+        get() = sp.getString(KEY_RECENT, "").orEmpty()
         set(value) = sp.edit { putString(KEY_RECENT, value) }
 
-    fun addRecent(song: JSONObject) {
-        val old = runCatching { JSONArray(recentJson) }.getOrDefault(JSONArray())
-        val out = JSONArray().put(song)
-        for (i in 0 until old.length()) {
-            val item = old.optJSONObject(i) ?: continue
-            if (item.optLong("id") == song.optLong("id")) continue
-            if (out.length() >= 50) break
-            out.put(item)
+    fun addRecent(song: Song) {
+        val out = ArrayList<String>(RECENT_MAX + 1)
+        out += encodeRecent(song)
+        for (line in legacyRecentLines()) {
+            if (out.size >= RECENT_MAX) break
+            // 同 id 直接跳过：上面已经放了最新的一条
+            if (line.startsWith("${song.id}|")) continue
+            out += line
         }
-        recentJson = out.toString()
+        recentRaw = out.joinToString("\n")
     }
 
-    fun recentList(): List<JSONObject> {
-        val array = runCatching { JSONArray(recentJson) }.getOrDefault(JSONArray())
-        return buildList {
-            for (i in 0 until array.length()) {
-                array.optJSONObject(i)?.let { add(it) }
-            }
-        }
+    fun recentList(): List<Song> = legacyRecentLines().mapNotNull { decodeRecent(it) }
+
+    fun clearRecent() {
+        recentRaw = ""
     }
+
+    /** 读原始行；遇到旧版 JSON 存储就现场转成行格式 */
+    private fun legacyRecentLines(): List<String> {
+        val raw = recentRaw
+        if (raw.isBlank()) return emptyList()
+        if (raw.trimStart().startsWith("[")) {
+            val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+            val lines = ArrayList<String>(array.length())
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.optLong("id")
+                if (id == 0L) continue
+                lines += buildString {
+                    append(id)
+                    append('|').append(clean(item.optString("name", "未知歌曲")))
+                    append('|').append(clean(item.optString("artist")))
+                    append('|').append(item.optLong("durationMs"))
+                    append('|').append(clean(item.optString("cover")))
+                }
+            }
+            // 迁移一次，之后不再走 JSON 分支
+            recentRaw = lines.take(RECENT_MAX).joinToString("\n")
+            return lines
+        }
+        return raw.split('\n').filter { it.isNotBlank() }
+    }
+
+    private fun encodeRecent(song: Song): String = buildString {
+        append(song.id)
+        append('|').append(clean(song.name))
+        append('|').append(clean(song.artist))
+        append('|').append(song.durationMs)
+        append('|').append(clean(song.cover))
+    }
+
+    private fun decodeRecent(line: String): Song? {
+        val parts = line.split('|')
+        val id = parts.getOrNull(0)?.toLongOrNull() ?: return null
+        if (id == 0L) return null
+        return Song(
+            id = id,
+            name = parts.getOrElse(1) { "" }.ifEmpty { "未知歌曲" },
+            artist = parts.getOrElse(2) { "" }.ifEmpty { "未知歌手" },
+            album = "",
+            cover = parts.getOrElse(4) { "" },
+            durationMs = parts.getOrElse(3) { "" }.toLongOrNull() ?: 0L,
+        )
+    }
+
+    /** 分隔符就是竖线，字段里出现竖线或换行会破坏格式，统一换成空格 */
+    private fun clean(value: String): String =
+        value.replace('|', ' ').replace('\n', ' ').replace('\r', ' ').trim()
 
     fun clear() = sp.edit { clear() }
 
@@ -153,6 +208,8 @@ class Prefs(context: Context) {
         private const val KEY_TERMS = "terms_version"
         private const val KEY_PLAY_MODE = "play_mode"
         private const val KEY_RECENT = "recent_played"
+        /** 最近播放条数上限；一行一首，40 条也就 2KB 上下 */
+        private const val RECENT_MAX = 40
         private const val KEY_NAV = "nav_history"
         private const val KEY_RECENT_KEYS = "recent_keys"
 

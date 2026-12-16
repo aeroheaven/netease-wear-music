@@ -695,7 +695,12 @@ impl NcmClient {
         self.weapi("/weapi/radio/like", params)
     }
 
-    /// 我喜欢的音乐 id 列表（`/weapi/like/list`）。
+    /// 我喜欢的音乐 id 列表。
+    ///
+    /// 接口是 `song/like/get`（参考实现里叫 likelist，weapi 形态即
+    /// `/weapi/song/like/get`），只认 cookie，参数只要 uid；
+    /// 之前用的 `/weapi/like/list` 根本不是网易的端点，请求必然失败，
+    /// 所以界面上「有没有红心」一直退化成默认值。
     ///
     /// uid 传空时用 cookie 里的 userId 兜底。返回结构不同版本不一致，
     /// 这里原样返回，由 Kotlin 侧兼容 `ids` / `songs[].id` 两种形态。
@@ -710,7 +715,7 @@ impl NcmClient {
         };
         let mut params = Map::new();
         params.insert("uid".to_string(), json!(uid));
-        self.weapi("/weapi/like/list", params)
+        self.weapi("/weapi/song/like/get", params)
     }
 
     /// 上报播放记录（用于“听歌足迹”）

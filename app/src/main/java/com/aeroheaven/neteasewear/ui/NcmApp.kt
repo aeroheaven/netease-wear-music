@@ -220,23 +220,34 @@ fun NcmApp(
         }
     }
 
-    /** 打开最近播放（本机记录，最多 50 首） */
-    fun openRecent() {
-        val list = prefs.recentList().mapNotNull { item ->
-            val id = item.optLong("id")
-            if (id == 0L) {
-                null
-            } else {
-                Song(
-                    id = id,
-                    name = item.optString("name", "未知歌曲"),
-                    artist = item.optString("artist").ifEmpty { "未知歌手" },
-                    album = item.optString("album"),
-                    cover = item.optString("cover"),
-                    durationMs = item.optLong("durationMs"),
-                )
-            }
+    /**
+     * 打开「我喜欢的音乐」。
+     *
+     * id 集合来自账号接口（`song/like/get`），曲名再用 `songDetail` 按同一顺序补齐 ——
+     * 服务器不保证这个列表有序，所以不要假装它是「最近喜欢的」。
+     */
+    fun openLiked() {
+        if (!LikesHolder.synced) {
+            feed.refreshLikes(force = true)
+            toast("正在同步收藏，稍后再点一次")
+            return
         }
+        val ids = LikesHolder.ids.toList()
+        if (ids.isEmpty()) {
+            songsTitle = "我喜欢的音乐"
+            currentPlaylistId = 0L
+            songs = emptyList()
+            songsLoading = false
+            songsError = "这个账号还没有红心歌曲"
+            nav.push(Screen.Songs)
+            return
+        }
+        loadSongs("我喜欢的音乐") { repo.detailSongs(ids) }
+    }
+
+    /** 打开最近播放（本机记录，最多 40 首，只存 id / 曲名 / 歌手 / 时长 / 封面） */
+    fun openRecent() {
+        val list = prefs.recentList()
         songsTitle = "最近播放"
         currentPlaylistId = 0L
         songs = list
@@ -283,16 +294,7 @@ fun NcmApp(
                     if (applied.isNotBlank() && applied != prefs.quality) {
                         toast("当前账号播不了「${Prefs.QUALITY_LABELS[prefs.quality] ?: prefs.quality}」，已用「${Prefs.QUALITY_LABELS[applied] ?: applied}」播放")
                     }
-                    prefs.addRecent(
-                        org.json.JSONObject().apply {
-                            put("id", song.id)
-                            put("name", song.name)
-                            put("artist", song.artist)
-                            put("album", song.album)
-                            put("cover", song.cover)
-                            put("durationMs", song.durationMs)
-                        },
-                    )
+                    prefs.addRecent(song)
                     // 跳过提示不该挡住进播放页：先跳转，再用 toast 说明
                     nav.push(Screen.Player)
                     val skipNotice = PlayerHolder.state.value.error
@@ -516,6 +518,13 @@ fun NcmApp(
                 listImages = listImages,
                 onListImagesChange = onListImagesChange,
                 recentKeys = prefs.recentKeys,
+                likesCount = if (LikesHolder.synced) LikesHolder.ids.size else -1,
+                likesLoading = feed.likesLoading,
+                likesError = feed.likesError,
+                onRetryLikes = {
+                    feed.refreshLikes(force = true)
+                    toast("正在重新同步收藏…")
+                },
                 onClearKeys = {
                     prefs.recentKeys = ""
                     toast("按键记录已清空，再去按几下侧键")
@@ -523,6 +532,7 @@ fun NcmApp(
                 effectiveScale = effectiveScale,
                 screenWidthDp = screenWidthDp,
                 screenHeightDp = screenHeightDp,
+                onOpenLiked = { openLiked() },
                 onOpenMyPlaylists = {
                     feed.loadMine()
                     nav.push(Screen.MyPlaylists)
@@ -571,6 +581,8 @@ fun NcmApp(
                     scope.launch {
                         repo.logout()
                         PlayerHolder.stopAll()
+                        // 红心列表是账号数据，不清空的话下一个账号会看到上一个人的收藏
+                        feed.resetLikes()
                         prefs.qualityApplied = ""
                         loggedIn = false
                         nav.reset(Screen.Login)
@@ -613,6 +625,15 @@ fun NcmApp(
                 onLongPress = { song -> actionSong = song },
                 onPlayAll = { songs.firstOrNull()?.let { playSong(it, songs) } },
                 playingHere = songs.any { it.id == playerState.current?.id },
+                // 只有「最近播放」是本地可清的；其它列表是服务器数据
+                onClearList = if (songsTitle != "最近播放") null else {
+                    {
+                        prefs.clearRecent()
+                        songs = emptyList()
+                        songsError = "还没有播放记录"
+                        toast("播放记录已清空")
+                    }
+                },
             )
 
             // 播放队列：点击直接跳到队列内对应位置，不重新解析地址

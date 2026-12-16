@@ -25,6 +25,7 @@ import com.aeroheaven.neteasewear.R
 import com.aeroheaven.neteasewear.ui.Accent
 import com.aeroheaven.neteasewear.ui.LocalEdgeInset
 import com.aeroheaven.neteasewear.ui.components.Muted
+import com.aeroheaven.neteasewear.ui.components.tightListState
 import com.aeroheaven.neteasewear.ui.mini.Text
 
 /**
@@ -57,6 +58,8 @@ fun TermsScreen(
         )
 
         LazyColumn(
+            // 条款正文有几十段，默认窗口会在视口外再多备一整屏；这里只留一行
+            state = tightListState(ahead = 16.dp, behind = 16.dp),
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = edge, vertical = 2.dp),
         ) {

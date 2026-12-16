@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import com.aeroheaven.neteasewear.ui.components.TrackScrollForImages
-import androidx.compose.foundation.lazy.rememberLazyListState
+import com.aeroheaven.neteasewear.ui.components.tightListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -36,6 +36,7 @@ import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Favorites
+import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
 import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.icon.extended.Theme
@@ -62,6 +63,11 @@ fun SettingsScreen(
     listImages: Boolean = true,
     /** 最近收到的按键码，用于诊断侧键不发 KEYCODE_BACK 的固件 */
     recentKeys: String = "",
+    /** 红心列表（账号数据）同步结果：-1 表示还没成功拿到过 */
+    likesCount: Int = -1,
+    likesLoading: Boolean = false,
+    likesError: String? = null,
+    onRetryLikes: () -> Unit = {},
     onClearKeys: () -> Unit = {},
     onListImagesChange: (Boolean) -> Unit = {},
     effectiveScale: Float,
@@ -72,6 +78,8 @@ fun SettingsScreen(
     onAutoFitChange: (Boolean) -> Unit,
     onEdgeInsetChange: (Float) -> Unit,
     onOpenMyPlaylists: () -> Unit,
+    /** 「我喜欢的音乐」：内容完全来自账号接口 */
+    onOpenLiked: () -> Unit = {},
     onOpenTerms: () -> Unit,
     onOpenCloud: () -> Unit,
     onOpenRecent: () -> Unit,
@@ -85,7 +93,7 @@ fun SettingsScreen(
     onBack: (() -> Unit)? = null,
 ) {
     // 滚动期间暂停图片加载、停下再补图：见 Widgets.TrackScrollForImages
-    val imgScrollState = rememberLazyListState()
+    val imgScrollState = tightListState()
     TrackScrollForImages(imgScrollState)
     val shape = LocalScreenShape.current
 
@@ -114,6 +122,19 @@ fun SettingsScreen(
 
             item {
                 NavRow(
+                    title = "我喜欢的音乐",
+                    subtitle = when {
+                        likesLoading -> "正在同步…"
+                        likesCount >= 0 -> "$likesCount 首 · 来自你的账号"
+                        else -> "点击同步账号收藏"
+                    },
+                    leading = { Icon(MiuixIcons.Favorites, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    onClick = onOpenLiked,
+                )
+            }
+
+            item {
+                NavRow(
                     title = "我的云盘",
                     subtitle = "自己上传的歌，可直接播放",
                     leading = { Icon(MiuixIcons.CloudFill, null, tint = Muted, modifier = Modifier.size(17.dp)) },
@@ -124,7 +145,7 @@ fun SettingsScreen(
             item {
                 NavRow(
                     title = "最近播放",
-                    subtitle = "本机记录，最多 50 首",
+                    subtitle = "本机记录，最多 40 首",
                     leading = { Icon(MiuixIcons.Recent, null, tint = Muted, modifier = Modifier.size(17.dp)) },
                     onClick = onOpenRecent,
                 )
@@ -248,6 +269,20 @@ fun SettingsScreen(
                     subtitle = "清掉图片内存缓存，封面显示异常时点一下",
                     leading = { Icon(MiuixIcons.Refresh, null, tint = Muted, modifier = Modifier.size(17.dp)) },
                     onClick = onClearCache,
+                )
+            }
+
+            item {
+                NavRow(
+                    title = "喜欢（红心）",
+                    subtitle = when {
+                        likesLoading -> "同步中…"
+                        likesError != null -> "$likesError · 点击重试"
+                        likesCount >= 0 -> "已同步 $likesCount 首 · 点击更新"
+                        else -> "未同步 · 点击重试"
+                    },
+                    leading = { Icon(MiuixIcons.FavoritesFill, null, tint = Muted, modifier = Modifier.size(17.dp)) },
+                    onClick = onRetryLikes,
                 )
             }
 

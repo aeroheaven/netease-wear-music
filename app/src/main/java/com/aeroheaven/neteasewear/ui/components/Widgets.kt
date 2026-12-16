@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +74,7 @@ import com.aeroheaven.neteasewear.ui.mini.InfiniteProgressIndicator
 import com.aeroheaven.neteasewear.ui.mini.Icon
 import com.aeroheaven.neteasewear.ui.mini.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.icon.extended.Refresh
@@ -79,6 +82,7 @@ import top.yukonga.miuix.kmp.icon.extended.Music
 import com.aeroheaven.neteasewear.data.NcmBridge
 import com.aeroheaven.neteasewear.data.Song
 import com.aeroheaven.neteasewear.ui.Accent
+import com.aeroheaven.neteasewear.ui.LikesHolder
 import com.aeroheaven.neteasewear.ui.LocalEdgeInset
 import com.aeroheaven.neteasewear.ui.LocalLoadListImages
 import com.aeroheaven.neteasewear.ui.SurfaceLow
@@ -96,8 +100,32 @@ import java.net.URL
  */
 private val scrollingNow = mutableStateOf(false)
 
+/** 「已喜欢」标记的粉红，与播放页、长按面板同色 */
+internal val LikedPink = Color(0xFFFF6B7A)
+
 /** 当前是否有列表正在滑动（协程里读，别在 composition 里读，见 RemoteImage） */
 fun isScrollingLists(): Boolean = scrollingNow.value
+
+/**
+ * 只多渲染「视口外一点点」的列表状态。
+ *
+ * Compose 默认会给 LazyColumn 准备视口前后各一整屏的缓存窗口：手表上一屏 6~8 行，
+ * 意味着列表里白白组合、测量、绘制了十几行看不见的东西，还有各行自己的图片节点。
+ * 这里把窗口收到 [ahead]/[behind] dp（约 1 行），滑到边界时那一行已经准备好了，
+ * 肉眼看不出差别，但每帧要处理的节点数少一大截。
+ *
+ * 需要和 `TrackScrollForImages` 用同一个 state，图片暂停逻辑才不会失效。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun tightListState(
+    ahead: Dp = 32.dp,
+    behind: Dp = 32.dp,
+    initialFirstVisibleItemIndex: Int = 0,
+): LazyListState = rememberLazyListState(
+    cacheWindow = LazyLayoutCacheWindow(ahead = ahead, behind = behind),
+    initialFirstVisibleItemIndex = initialFirstVisibleItemIndex,
+)
 
 /**
  * 监视某个列表的滚动状态，把「正在滚动」写进全局标记，[RemoteImage] 据此暂停加载。
@@ -113,9 +141,13 @@ fun isScrollingLists(): Boolean = scrollingNow.value
  * 列表停下来时 `isScrollInProgress` 变 false，图片随即补加载。
  */
 @Composable
-fun TrackScrollForImages(state: LazyListState) {
-    LaunchedEffect(state) {
-        snapshotFlow { state.isScrollInProgress }.collect { scrollingNow.value = it }
+fun TrackScrollForImages(vararg states: LazyListState) {
+    // vararg 每次重组都会新建一个数组，直接当 LaunchedEffect 的 key 会让协程反复重启
+    val tracked = remember(*states) { states.toList() }
+    LaunchedEffect(tracked) {
+        if (tracked.isEmpty()) return@LaunchedEffect
+        // 任意一个列表在滚（含首页里嵌的横滑卡）都算「正在滑」，图片加载整体让路
+        snapshotFlow { tracked.any { it.isScrollInProgress } }.collect { scrollingNow.value = it }
     }
 }
 
@@ -491,13 +523,27 @@ fun SongRow(
             }
         }
         Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
-            Text(
-                text = song.name,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = if (playing) Accent else Color.Unspecified,
-            )
+            // 红心来自账号数据（LikesHolder.synced 之后才显示），
+            // 没同步成功时留空 —— 把「还没拿到列表」显示成「没收藏」更糟
+            val liked = LikesHolder.synced && song.id in LikesHolder
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = song.name,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (playing) Accent else Color.Unspecified,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (liked) {
+                    Icon(
+                        imageVector = MiuixIcons.FavoritesFill,
+                        contentDescription = "已喜欢",
+                        tint = LikedPink,
+                        modifier = Modifier.padding(start = 3.dp).size(11.dp),
+                    )
+                }
+            }
             Text(
                 text = song.artist,
                 fontSize = 11.sp,
