@@ -231,7 +231,7 @@ fun HomeScreen(
             } else LazyColumn(
                 state = imgScrollState,
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
                 items(myPlaylists, key = { it.id }) { playlist ->
@@ -264,7 +264,7 @@ fun HomeScreen(
             else -> LazyColumn(
                 state = imgScrollState,
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
                 items(ranks, key = { it.id }) { rank ->

@@ -467,15 +467,24 @@ fun SongRow(
             .fillMaxWidth()
             .background(SurfaceLow, RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.width(16.dp), contentAlignment = Alignment.Center) {
+        // 20dp：三位数序号（长歌单）也不会被挤换行
+        Box(modifier = Modifier.width(20.dp), contentAlignment = Alignment.Center) {
             if (playing) {
                 // 只有正在播放的那一行才有动画，列表里最多一个
                 InfiniteProgressIndicator(size = 12.dp, color = Accent)
             } else {
-                Text(text = "${'$'}{index + 1}", fontSize = 11.sp, color = Muted)
+                // 这里曾经写成 "${'$'}{index + 1}"，屏幕上就是一串字面量「$ {index + 1}」，
+                // 还被 16dp 宽的列挤成四行、把整行撑到三分之一屏（真机截图看到的）
+                Text(
+                    text = (index + 1).toString(),
+                    fontSize = 11.sp,
+                    color = Muted,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
         Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {

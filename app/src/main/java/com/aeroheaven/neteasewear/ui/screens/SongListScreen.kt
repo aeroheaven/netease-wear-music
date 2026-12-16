@@ -76,7 +76,7 @@ fun SongListScreen(
                 LazyColumn(
                     state = imgScrollState,
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                     contentPadding = PaddingValues(top = 2.dp, bottom = 8.dp),
                 ) {
                     itemsIndexed(songs, key = { index, song -> "${song.id}-$index" }) { index, song ->

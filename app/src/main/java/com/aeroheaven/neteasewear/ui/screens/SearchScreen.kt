@@ -165,7 +165,7 @@ fun SearchScreen(
 
             else -> LazyColumn(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
                 when (tab) {
