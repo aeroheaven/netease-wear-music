@@ -211,9 +211,10 @@ fun InfiniteProgressIndicator(
         label = "angle",
     )
     Canvas(modifier = modifier.size(size)) {
+        // 这里 lambda 内的 size 是 DrawScope 的像素尺寸（外面那个 Dp 参数被它遮蔽，正好不用）
         val stroke = strokeWidth.toPx()
-        val w = drawSize.width - stroke
-        val h = drawSize.height - stroke
+        val w = size.width - stroke
+        val h = size.height - stroke
         if (w <= 0f || h <= 0f) return@Canvas
         drawArc(
             color = color,
