@@ -104,10 +104,10 @@ Wear 的媒体会话体系（`MediaSessionService` / `MediaController`），这�
 
 ```bash
 # 1. 交叉编译 Rust 核心
-rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+rustup target add aarch64-linux-android armv7-linux-androideabi
 cargo install cargo-ndk
 cd core
-cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../app/src/main/jniLibs build --release
+cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release
 
 # 2. 打包 APK
 cd ..

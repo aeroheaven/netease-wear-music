@@ -41,6 +41,8 @@ jni = "0.21"
 
 [profile.release]
 opt-level = "z"
-lto = true
-codegen-units = 1
+# thin LTO + 多 codegen unit：编译时间从分钟级降到十几秒。
+# fat LTO（lto = true, codegen-units = 1）只换来几十 KB 体积，CI 每轮多等两三分钟，不划算。
+lto = "thin"
+codegen-units = 16
 strip = true

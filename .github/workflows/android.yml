@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -54,18 +56,36 @@ jobs:
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$SDK/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" --install \
-            "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0" \
-            "ndk;27.2.12479018"
-          "$SDKMANAGER" --list_installed | head -30
+          # runner 镜像里已经预装了大部分组件，每次无条件 --install 会白跑 30 多秒
+          # 去比对/下载。先查已装列表，只补真正缺的。
+          INSTALLED="$($SDKMANAGER --list_installed 2>/dev/null || true)"
+          WANT=()
+          echo "$INSTALLED" | grep -q 'platforms;android-36' || WANT+=("platforms;android-36")
+          echo "$INSTALLED" | grep -q 'build-tools;36.0.0' || WANT+=("build-tools;36.0.0")
+          echo "$INSTALLED" | grep -q 'ndk;27.2.12479018' || WANT+=("ndk;27.2.12479018")
+          echo "$INSTALLED" | grep -q 'platform-tools' || WANT+=("platform-tools")
+          if [ ${#WANT[@]} -eq 0 ]; then
+            echo "::notice::SDK 组件已齐，跳过 sdkmanager（省约 30s）"
+          else
+            echo "需要安装: ${WANT[*]}"
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" --install "${WANT[@]}"
+          fi
 
+      # 手表真机全是 ARM，x86_64 只有模拟器用得上。砍掉它：少编一个 ABI、
+      # APK 少 6~7MB（你下载安装也更快），Rust 编译时间少三分之一。
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Restore prebuilt native libs
+        id: libs-cache
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/jniLibs
+          # 只有 core/ 下的 Rust 源码变了才需要重编（纯 Kotlin 改动命中缓存，整段跳过）
+          key: ${{ runner.os }}-jni-${{ hashFiles('core/src/**', 'core/Cargo.toml', 'core/Cargo.lock') }}
 
       - name: Cache cargo
         uses: actions/cache@v4
@@ -78,16 +98,25 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
-      - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked
+      - name: Cache cargo-ndk binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin
+          key: ${{ runner.os }}-cargo-ndk-bin
+          restore-keys: |
+            ${{ runner.os }}-cargo-
 
-      - name: Build Rust core (arm64 + armv7 + x86_64)
+      - name: Install cargo-ndk
+        if: steps.libs-cache.outputs.cache-hit != 'true'
+        run: command -v cargo-ndk >/dev/null || cargo install cargo-ndk --locked
+
+      - name: Build Rust core (arm64 + armv7)
+        if: steps.libs-cache.outputs.cache-hit != 'true'
         working-directory: core
         run: |
           cargo ndk \
             -t arm64-v8a \
             -t armeabi-v7a \
-            -t x86_64 \
             -o ../app/src/main/jniLibs \
             build --release -v
           find ../app/src/main/jniLibs -type f -name '*.so' -exec ls -lh {} \;
@@ -127,7 +156,7 @@ jobs:
           until [ $attempt -ge 5 ]; do
             attempt=$((attempt + 1))
             echo "== 第 $attempt 次尝试 =="
-            if ./gradlew :app:assembleDebug --no-daemon --stacktrace; then
+            if ./gradlew :app:assembleDebug --stacktrace --configuration-cache-problems=warn; then
               exit 0
             fi
             echo "等待 30s 后重试（多为 Runner 到 Maven 的网络抖动）"

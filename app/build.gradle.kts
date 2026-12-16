@@ -24,7 +24,7 @@ android {
 
         ndk {
             // 覆盖目前主流手表 SoC
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
