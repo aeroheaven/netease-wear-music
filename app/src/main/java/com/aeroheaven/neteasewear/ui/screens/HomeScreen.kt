@@ -39,7 +39,7 @@ import com.aeroheaven.neteasewear.ui.components.SectionHeader
 import com.aeroheaven.neteasewear.ui.components.SongRow
 import com.aeroheaven.neteasewear.ui.components.TopTabs
 import com.aeroheaven.neteasewear.ui.components.WatchScreen
-import top.yukonga.miuix.kmp.basic.Text
+import com.aeroheaven.neteasewear.ui.mini.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Album
 import top.yukonga.miuix.kmp.icon.extended.ExpandLess

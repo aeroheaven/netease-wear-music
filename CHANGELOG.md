@@ -3,9 +3,20 @@
 > 每个 Release 的正文只写**本次**改动（见 [RELEASE_NOTES.md](RELEASE_NOTES.md)），
 > 完整历史集中在这里。README 不记录更新内容。
 
-最新版本：**v1.9.6**
+最新版本：**v1.9.7**
 
 ---
+
+## v1.9.7 手搓组件层 + 滑动路径的隐形开销
+
+- 新增 `ui/mini/Mini.kt`：`Text` / `Icon` / `Card` / `IconButton` / `InfiniteProgressIndicator`
+  自建实现（同名同默认值，只换 import）；Miuix 只保留 `TextField` / `Slider` / `Switch` / `Button`
+- 省掉的：每帧新建 TextStyle、每节点 interactionSource / rememberUpdatedState / semantics 分组 /
+  悬停与焦点检测器、IconButton 的按压状态流订阅
+- 播放页进度订阅下推到页内：歌词页量化到 500ms、手动翻歌词时冻结进度与自动滚动
+- 迷你播放条在任何列表滚动期间不再写进度状态
+- `RemoteImage` 改为在协程里等滚动停下（组合层零订阅），贴图经 Mutex 串行，每 ~28ms 一张
+- 默认字号/行高对齐原 Miuix main（14sp/18sp），布局不变
 
 ## v1.9.6 列表里的歌曲图片彻底不加载
 

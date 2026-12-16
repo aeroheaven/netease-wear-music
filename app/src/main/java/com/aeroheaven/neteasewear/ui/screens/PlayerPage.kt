@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,11 +56,11 @@ import com.aeroheaven.neteasewear.ui.components.RemoteImage
 import com.aeroheaven.neteasewear.ui.components.compactCount
 import com.aeroheaven.neteasewear.ui.components.formatDuration
 import com.aeroheaven.neteasewear.ui.components.relativeTime
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import com.aeroheaven.neteasewear.ui.mini.Card
+import com.aeroheaven.neteasewear.ui.mini.Icon
+import com.aeroheaven.neteasewear.ui.mini.IconButton
 import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.Text
+import com.aeroheaven.neteasewear.ui.mini.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
@@ -79,8 +80,6 @@ import top.yukonga.miuix.kmp.icon.extended.Play
 @Composable
 internal fun PlayerPage(
     state: PlayerHolder.State,
-    /** 来自 [PlayerHolder.positionMs]，高频变化 */
-    positionMs: Long,
     edge: Dp,
     onToggle: () -> Unit,
     onNext: () -> Unit,
@@ -95,6 +94,9 @@ internal fun PlayerPage(
     /** 播放失败时重新取一次地址 */
     onRetry: () -> Unit,
 ) {
+    // 进度只在这一页内部订阅：放在三段式容器那一层，会让 pager、页签、
+    // 歌词页、评论页跟着每 200ms 重算一次
+    val positionMs by PlayerHolder.positionMs.collectAsState()
     val song = state.current
     if (song == null) {
         EmptyBox(text = "还没有播放中的歌曲")

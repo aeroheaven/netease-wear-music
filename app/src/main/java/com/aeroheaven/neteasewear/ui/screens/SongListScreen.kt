@@ -26,7 +26,7 @@ import com.aeroheaven.neteasewear.ui.components.LoadingBox
 import com.aeroheaven.neteasewear.ui.components.SongRow
 import com.aeroheaven.neteasewear.ui.components.Muted
 import com.aeroheaven.neteasewear.ui.components.WatchScreen
-import top.yukonga.miuix.kmp.basic.Text
+import com.aeroheaven.neteasewear.ui.mini.Text
 
 @Composable
 fun SongListScreen(

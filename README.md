@@ -37,10 +37,13 @@
   歌曲图只在播放页、歌曲操作弹窗、底部迷你条（当前播放，整屏 1 张）加载
 - **滑动期间暂停图片解码**：歌单封面照常显示（识别歌单主要靠它），但惯性滚动的帧里一张都不解，
   停下再补（`TrackScrollForImages`，带 1.2s 兜底）。流量紧张可在「我的 → 显示 → 歌单显示封面」关掉
-- **Miuix UI**：`Card` / `Slider` / `TextField` / `Button` / `InfiniteProgressIndicator` 全量使用
+- **UI 组件半自研**：高频的 `Text` / `Icon` / `Card` / `IconButton` / 进度指示来自 `ui/mini/Mini.kt`（`ui/mini/`），
+  去掉 Miuix 给每个节点的 interactionSource、semantics 分组与每帧 TextStyle 分配；
+  `TextField` / `Slider` / `Switch` / `Button` 继续用 Miuix——不在滚动路径上，没必要重写
 - **界面比例可手动调**：80% ~ 180%，缩放的是 `Density`，dp 和 sp 一起变，布局不会错位；另有「边缘留白」应对四角 R 角裁切
 - **仿手机版首页**：频道 tab（推荐/歌单/榜单）→ 横滑大卡（每日推荐/热歌榜/飙升榜）→ 推荐歌单横滑 → 近期云村热播，底部迷你播放条 + 首页/搜索/我的
 - **播放页三段式**：左右滑动切换「播放 / 歌词 / 评论」，歌词点一句即跳到该进度，评论可点赞 / 回复 / 看回复楼层 / 删除 / 原位加载更多
+- **滑动期不刷进度**：歌词页量化到 500ms、迷你播放条在任何列表滚动时冻结，避免和手势抢帧
 - **按手表手指尺寸标定操作区**：播放 66dp、收藏与上下首 44~46dp 圆钮、返回 34dp、歌曲行「⋯」30dp、评论操作 ≥10×9dp —— 不是把手机布局缩一圈
 - **返回键在杂牌固件上也生效**：`MainActivity` 直接拦截 `ESCAPE / MENU / STEM_* / HEADSETHOOK`
   这些被华强北固件当返回用、却不会进 `OnBackPressedDispatcher` 的按键；标准 `KEYCODE_BACK`

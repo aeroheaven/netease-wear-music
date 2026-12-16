@@ -45,6 +45,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.clipToBounds
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
@@ -63,10 +67,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
+import com.aeroheaven.neteasewear.ui.mini.Card
+import com.aeroheaven.neteasewear.ui.mini.InfiniteProgressIndicator
+import com.aeroheaven.neteasewear.ui.mini.Icon
+import com.aeroheaven.neteasewear.ui.mini.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.icon.extended.More
@@ -91,6 +95,9 @@ import java.net.URL
  * 停下来再补图；观感上只是图片晚半拍出现。
  */
 private val scrollingNow = mutableStateOf(false)
+
+/** 当前是否有列表正在滑动（协程里读，别在 composition 里读，见 RemoteImage） */
+fun isScrollingLists(): Boolean = scrollingNow.value
 
 /**
  * 监视某个列表的滚动状态，把「正在滚动」写进全局标记，[RemoteImage] 据此暂停加载。
@@ -165,6 +172,9 @@ private val imageScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  * BitmapFactory 解码」，会瞬间把 CPU 和 GC 打满，表现就是滑动掉帧。
  */
 private val decodePermits = java.util.concurrent.Semaphore(4)
+
+/** 贴图串行闸：一帧只允许一个 RemoteImage 把位图写进组合，见 RemoteImage */
+private val imagePublishMutex = Mutex()
 
 /**
  * 请求尺寸归到固定档位。
@@ -284,15 +294,21 @@ fun RemoteImage(
     var bitmap by remember(key) { mutableStateOf<ImageBitmap?>(null) }
     // 只有「确实失败」才显示重试标记，否则刚进页面会闪一下红色
     var failed by remember(key) { mutableStateOf(false) }
-    val scrolling = scrollingNow.value
-    LaunchedEffect(url, requestPx, loadEnabled, scrolling, reloadTick) {
+    LaunchedEffect(url, requestPx, loadEnabled, reloadTick) {
         if (!loadEnabled || url.isNullOrBlank()) return@LaunchedEffect
-        // 兜底：万一「停止滚动」回调没来（比如滑动中切了页面），1.2s 后也照常加载，
-        // 不至于整个界面永远只有占位图
-        if (scrolling && bitmap == null) delay(1_200)
+        // 在协程里等列表停下，而不是在 composition 里读 scrollingNow.value：
+        // 后者会让每一个图片节点都订阅全局滚动状态，于是「开始滑」和「停下来」
+        // 各触发一次整屏重组——恰好在最不该分配的两个瞬间。
+        // 1.6s 兜底：万一停 scroll 回调没来（滑动中切了页），也不至永远只有占位图。
+        withTimeoutOrNull(1_600) { snapshotFlow { scrollingNow.value }.first { !it } }
         val result = loadImage(url, requestPx)
-        bitmap = result
-        failed = result == null
+        // 贴位图 = 状态写入 + 首次绘制的纹理上传，十几张挤在同一帧就是滑动停手那一下的顿挫。
+        // 这里串行放行，每 ~28ms 只贴一张，观感只是图片依次浮现。
+        imagePublishMutex.withLock {
+            bitmap = result
+            failed = result == null
+            delay(28)
+        }
     }
     val shape = if (circle) CircleShape else RoundedCornerShape(corner)
     Box(

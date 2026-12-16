@@ -28,6 +28,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableLongStateOf
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,11 +57,11 @@ import com.aeroheaven.neteasewear.ui.components.RemoteImage
 import com.aeroheaven.neteasewear.ui.components.compactCount
 import com.aeroheaven.neteasewear.ui.components.formatDuration
 import com.aeroheaven.neteasewear.ui.components.relativeTime
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import com.aeroheaven.neteasewear.ui.mini.Card
+import com.aeroheaven.neteasewear.ui.mini.Icon
+import com.aeroheaven.neteasewear.ui.mini.IconButton
 import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.Text
+import com.aeroheaven.neteasewear.ui.mini.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
@@ -78,7 +81,6 @@ import top.yukonga.miuix.kmp.icon.extended.Play
 internal fun LyricsPage(
     lyric: String?,
     lyricTrans: String?,
-    positionMs: Long,
     /** 接口是否返回了译文（没译文时给一句说明，而不是让人以为加载失败） */
     hasTranslation: Boolean,
     loading: Boolean,
@@ -108,12 +110,22 @@ internal fun LyricsPage(
     }
 
     val listState = rememberLazyListState()
-    // 按 500ms 粒度记忆，避免每次进度 tick 都重算索引
-    val currentIndex = remember(positionMs / 500, lines) {
+    // 歌词只需要知道「现在第几句」，不需要 200ms 的进度精度。
+    // 所以量化到 500ms 再写状态（整页重组从每秒 5 次降到 2 次），
+    // 并且手指正在翻歌词时干脆不刷新——否则刷新会和手势抢帧，还把列表拽回当前句。
+    var positionMs by remember { mutableLongStateOf(PlayerHolder.state.value.positionMs) }
+    LaunchedEffect(listState) {
+        PlayerHolder.positionMs.collectLatest { p ->
+            if (listState.isScrollInProgress) return@collectLatest
+            val quantized = p / 500L * 500L
+            if (quantized != positionMs) positionMs = quantized
+        }
+    }
+    val currentIndex = remember(positionMs, lines) {
         lines.indexOfLast { it.timeMs <= positionMs }
     }
     LaunchedEffect(currentIndex) {
-        if (currentIndex >= 0) {
+        if (currentIndex >= 0 && !listState.isScrollInProgress) {
             listState.animateScrollToItem((currentIndex - 1).coerceAtLeast(0))
         }
     }

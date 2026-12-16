@@ -32,9 +32,9 @@ import com.aeroheaven.neteasewear.ui.components.Muted
 import com.aeroheaven.neteasewear.ui.components.SongRow
 import com.aeroheaven.neteasewear.ui.components.TopTabs
 import com.aeroheaven.neteasewear.ui.components.WatchScreen
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
+import com.aeroheaven.neteasewear.ui.mini.Icon
+import com.aeroheaven.neteasewear.ui.mini.IconButton
+import com.aeroheaven.neteasewear.ui.mini.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Search

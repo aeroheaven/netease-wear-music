@@ -25,7 +25,7 @@ import com.aeroheaven.neteasewear.R
 import com.aeroheaven.neteasewear.ui.Accent
 import com.aeroheaven.neteasewear.ui.LocalEdgeInset
 import com.aeroheaven.neteasewear.ui.components.Muted
-import top.yukonga.miuix.kmp.basic.Text
+import com.aeroheaven.neteasewear.ui.mini.Text
 
 /**
  * 使用协议同意页。

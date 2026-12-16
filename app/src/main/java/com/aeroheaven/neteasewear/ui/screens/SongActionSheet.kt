@@ -26,8 +26,8 @@ import com.aeroheaven.neteasewear.ui.components.MarqueeText
 import com.aeroheaven.neteasewear.ui.components.Muted
 import com.aeroheaven.neteasewear.ui.components.RemoteImage
 import androidx.compose.foundation.layout.Row
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Text
+import com.aeroheaven.neteasewear.ui.mini.Card
+import com.aeroheaven.neteasewear.ui.mini.Text
 
 /**
  * 歌曲操作面板：长按歌曲（或长按播放页封面）弹出。

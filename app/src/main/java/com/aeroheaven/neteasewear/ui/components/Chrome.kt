@@ -18,7 +18,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,10 +37,10 @@ import androidx.compose.ui.unit.sp
 import com.aeroheaven.neteasewear.player.PlayerHolder
 import com.aeroheaven.neteasewear.ui.Accent
 import com.aeroheaven.neteasewear.ui.LocalEdgeInset
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
+import com.aeroheaven.neteasewear.ui.mini.Card
+import com.aeroheaven.neteasewear.ui.mini.Icon
+import com.aeroheaven.neteasewear.ui.mini.IconButton
+import com.aeroheaven.neteasewear.ui.mini.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Music
@@ -100,8 +105,12 @@ fun MiniPlayer(
     onToggle: () -> Unit,
 ) {
     val song = state.current ?: return
-    // 进度条直接订阅进度流：迷你条自己每 200ms 更新，不影响它外面的界面
-    val positionMs by PlayerHolder.positionMs.collectAsState()
+    // 进度订阅加一道闸：任何列表正在滑动时就不写状态。迷你条常驻在每个页面底部，
+    // 一滑列表就是「每 200ms 一次重组」和手势抢同一批帧；冻结 0.3 秒没人看得出来。
+    var positionMs by remember { mutableLongStateOf(PlayerHolder.state.value.positionMs) }
+    LaunchedEffect(Unit) {
+        PlayerHolder.positionMs.collectLatest { if (!isScrollingLists()) positionMs = it }
+    }
     val progress = if (state.durationMs > 0) {
         (positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
     } else {
