@@ -58,12 +58,11 @@ jobs:
           echo "ANDROID_NDK_HOME=$SDK/ndk/27.2.12479018" >> "$GITHUB_ENV"
           # runner 镜像里已经预装了大部分组件，每次无条件 --install 会白跑 30 多秒
           # 去比对/下载。先查已装列表，只补真正缺的。
-          INSTALLED="$($SDKMANAGER --list_installed 2>/dev/null || true)"
           WANT=()
-          echo "$INSTALLED" | grep -q 'platforms;android-36' || WANT+=("platforms;android-36")
-          echo "$INSTALLED" | grep -q 'build-tools;36.0.0' || WANT+=("build-tools;36.0.0")
-          echo "$INSTALLED" | grep -q 'ndk;27.2.12479018' || WANT+=("ndk;27.2.12479018")
-          echo "$INSTALLED" | grep -q 'platform-tools' || WANT+=("platform-tools")
+          [ -d "$SDK/platforms/android-36" ]      || WANT+=("platforms;android-36")
+          [ -d "$SDK/build-tools/36.0.0" ]        || WANT+=("build-tools;36.0.0")
+          [ -d "$SDK/ndk/27.2.12479018" ]         || WANT+=("ndk;27.2.12479018")
+          [ -d "$SDK/platform-tools" ]            || WANT+=("platform-tools")
           if [ ${#WANT[@]} -eq 0 ]; then
             echo "::notice::SDK 组件已齐，跳过 sdkmanager（省约 30s）"
           else
@@ -75,6 +74,7 @@ jobs:
       # 手表真机全是 ARM，x86_64 只有模拟器用得上。砍掉它：少编一个 ABI、
       # APK 少 6~7MB（你下载安装也更快），Rust 编译时间少三分之一。
       - name: Set up Rust
+        if: steps.libs-cache.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
@@ -88,6 +88,7 @@ jobs:
           key: ${{ runner.os }}-jni-${{ hashFiles('core/src/**', 'core/Cargo.toml', 'core/Cargo.lock') }}
 
       - name: Cache cargo
+        if: steps.libs-cache.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -122,6 +123,7 @@ jobs:
           find ../app/src/main/jniLibs -type f -name '*.so' -exec ls -lh {} \;
 
       - name: Unit test Rust core
+        if: steps.libs-cache.outputs.cache-hit != 'true'
         working-directory: core
         run: cargo test --lib
 
