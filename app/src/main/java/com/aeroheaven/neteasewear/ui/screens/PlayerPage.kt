@@ -129,7 +129,7 @@ internal fun PlayerPage(
                 url = song.cover,
                 modifier = Modifier.fillMaxSize(),
                 circle = true,
-                requestPx = 340,
+                requestPx = 250,
                 placeholder = 34.dp,
                 // 封面取不到时显示红色重试标记，点它只重载图片，不会误触收藏
                 reloadTick = coverRetry,

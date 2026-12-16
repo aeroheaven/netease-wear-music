@@ -135,7 +135,7 @@ fun MiniPlayer(
         ) {
             // 迷你条是「正在播放」的常驻控件，整屏只有这一张、且只在切歌时换，
             // 不随列表滚动重组，所以它不受「歌单显示封面」开关约束，也不属于列表加载。
-            RemoteImage(url = song.cover, modifier = Modifier.size(28.dp), circle = true, requestPx = 130)
+            RemoteImage(url = song.cover, modifier = Modifier.size(28.dp), circle = true, requestPx = 100)
             Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
                 MarqueeText(text = song.name, fontSize = 11.sp)
                 Text(
@@ -298,7 +298,7 @@ fun PlaylistCard(playlist: com.aeroheaven.neteasewear.data.Playlist, onClick: ()
             RemoteImage(
                 url = playlist.cover,
                 modifier = Modifier.size(86.dp),
-                requestPx = 250,
+                requestPx = 170,
                 corner = 10.dp,
                 decorative = true,
             )

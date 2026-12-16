@@ -177,16 +177,19 @@ private val decodePermits = java.util.concurrent.Semaphore(4)
 private val imagePublishMutex = Mutex()
 
 /**
- * 请求尺寸归到固定档位。
+ * 请求尺寸归到固定档位，并且**整体偏低**。
  *
  * 缓存 key 里带着像素尺寸，各处随手写的 requestPx（130 / 250 / 300 / 340…）会让**同一张封面**
- * 生成好几个 key、各下一遍。归到 4 档后同尺寸复用，弱网下少一半图片流量。
+ * 生成好几个 key、各下一遍，所以先归档；档位本身也按手表的实际显示尺寸压低了：
+ * 歌单行只有 32~34dp、横滑卡 86dp，取 100 / 170 像素已经够清晰，而 380 像素意味着
+ * 4~14 倍的下载量与解码量——解码正好落在滑动停手那一刻，是最贵的。
+ * 只有播放页那张 104dp 的大封面值得 250。
  */
 private fun coverSizePx(requestPx: Int): Int = when {
-    requestPx <= 150 -> 150
-    requestPx <= 260 -> 260
-    requestPx <= 380 -> 380
-    else -> 480
+    requestPx <= 100 -> 100
+    requestPx <= 170 -> 170
+    requestPx <= 250 -> 250
+    else -> 360
 }
 
 private suspend fun loadImage(rawUrl: String, requestPx: Int): ImageBitmap? {
@@ -271,8 +274,8 @@ fun RemoteImage(
     modifier: Modifier = Modifier,
     corner: Dp = 8.dp,
     circle: Boolean = false,
-    /** 请求的边长（px）；按展示尺寸 × 密度给，别小于实际像素 */
-    requestPx: Int = 300,
+    /** 请求的边长（px）。默认按列表位的小图给；播放页那种大封面要显式调高 */
+    requestPx: Int = 170,
     /** 占位图标边长；图片没回来时不至于是一块死黑 */
     placeholder: Dp = 16.dp,
     /** 自增即可强制重新加载（配合 [retryOnError] 做「点我重试」） */

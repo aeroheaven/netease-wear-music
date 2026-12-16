@@ -84,6 +84,7 @@ fun PlaylistListScreen(
                             decorative = true,
                             modifier = Modifier.size(32.dp),
                             corner = 8.dp,
+                            requestPx = 100,
                         )
                         Column(
                             modifier = Modifier.weight(1f).padding(start = 8.dp),

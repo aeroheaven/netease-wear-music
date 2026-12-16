@@ -78,7 +78,7 @@ fun SongActionSheet(
                         url = song.cover.takeIf { it.isNotBlank() },
                         modifier = Modifier.size(34.dp),
                         corner = 8.dp,
-                        requestPx = 120,
+                        requestPx = 100,
                         placeholder = 14.dp,
                     )
                     Column(modifier = Modifier.weight(1f).padding(start = 7.dp)) {

@@ -247,6 +247,7 @@ fun HomeScreen(
                         decorative = true,
                             modifier = Modifier.size(34.dp),
                             corner = 8.dp,
+                            requestPx = 100,
                         )
                         Column(modifier = Modifier.weight(1f).padding(start = 7.dp)) {
                             Text(
