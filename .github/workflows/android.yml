@@ -61,8 +61,9 @@ jobs:
           WANT=()
           [ -d "$SDK/platforms/android-36" ]      || WANT+=("platforms;android-36")
           [ -d "$SDK/build-tools/36.0.0" ]        || WANT+=("build-tools;36.0.0")
-          [ -d "$SDK/ndk/27.2.12479018" ]         || WANT+=("ndk;27.2.12479018")
           [ -d "$SDK/platform-tools" ]            || WANT+=("platform-tools")
+          # NDK 只为交叉编译 Rust 服务，接近 1GB。jniLibs 命中缓存时压根用不到它，
+          # 所以下面单独用一个带条件的步骤装。
           if [ ${#WANT[@]} -eq 0 ]; then
             echo "::notice::SDK 组件已齐，跳过 sdkmanager（省约 30s）"
           else
@@ -70,6 +71,15 @@ jobs:
             yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
             "$SDKMANAGER" --install "${WANT[@]}"
           fi
+
+      - name: Install NDK (only when Rust must be rebuilt)
+        if: steps.libs-cache.outputs.cache-hit != 'true'
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          [ -d "$SDK/ndk/27.2.12479018" ] && { echo "NDK 已存在"; exit 0; }
+          SDKMANAGER="$(command -v sdkmanager || ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "ndk;27.2.12479018"
 
       # 手表真机全是 ARM，x86_64 只有模拟器用得上。砍掉它：少编一个 ABI、
       # APK 少 6~7MB（你下载安装也更快），Rust 编译时间少三分之一。
