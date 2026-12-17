@@ -838,18 +838,73 @@ impl NcmClient {
     }
 
     /// 歌手详情：热门 50 首（`/weapi/v1/artist/{id}` → `hotSongs`）
+    /// 歌手歌曲。
+    ///
+    /// 原来只请求 `/weapi/v1/artist/{id}`，真机实测返回 `404 接口未找到`——
+    /// 也就是「查看歌手」这条路径一直是坏的（不报错，只是永远空列表）。
+    /// 对照参考实现的 `artist_songs.js`：正确端点是 `v1/artist/songs` + 参数 id，
+    /// 返回 `songs`；老的 `v1/artist/{id}` 返回 `hotSongs`，留作兜底。
     pub fn artist_songs(&mut self, id: &str) -> Result<Value> {
-        let path = format!("/weapi/v1/artist/{id}");
-        self.weapi(&path, Map::new())
+        let mut params = Map::new();
+        params.insert("id".to_string(), json!(id));
+        params.insert("private_cloud".to_string(), json!("true"));
+        params.insert("work_type".to_string(), json!("1"));
+        params.insert("order".to_string(), json!("hot"));
+        params.insert("offset".to_string(), json!("0"));
+        params.insert("limit".to_string(), json!("50"));
+
+        let has_songs = |v: &Value| -> bool {
+            ["songs", "hotSongs"].iter().any(|key| {
+                v.get(*key)
+                    .and_then(Value::as_array)
+                    .map(|a| !a.is_empty())
+                    .unwrap_or(false)
+            })
+        };
+
+        let primary = self.weapi("/weapi/v1/artist/songs", params);
+        if let Ok(v) = &primary {
+            if has_songs(v) {
+                return Ok(v.clone());
+            }
+        }
+        let fallback = format!("/weapi/v1/artist/{id}");
+        match self.weapi(&fallback, Map::new()) {
+            Ok(v) if has_songs(&v) => Ok(v),
+            // 两条都没歌时返回第一条的结果，错误信息更有意义
+            _ => primary,
+        }
     }
 
-    /// 专辑详情：曲目列表（`/weapi/v1/album/{id}` → `songs`）
+    /// 专辑详情：曲目列表。
+    ///
+    /// 真机实测 weapi 形态的 `/weapi/v1/album/{id}` 返回 404，所以再走一次
+    /// 穿戴端 eapi 通道兜底（和 `user_playlists` 同样的双通道做法）。
     pub fn album(&mut self, id: &str) -> Result<Value> {
+        let has_songs = |v: &Value| -> bool {
+            v.get("songs")
+                .and_then(Value::as_array)
+                .map(|a| !a.is_empty())
+                .unwrap_or(false)
+        };
         let path = format!("/weapi/v1/album/{id}");
-        self.weapi(&path, Map::new())
+        let weapi_result = self.weapi(&path, Map::new());
+        if let Ok(v) = &weapi_result {
+            if has_songs(v) {
+                return Ok(v.clone());
+            }
+        }
+        let eapi_path = format!("/api/v1/album/{id}");
+        match self.eapi(&eapi_path, Map::new()) {
+            Ok(v) if has_songs(&v) => Ok(v),
+            _ => weapi_result,
+        }
     }
 
-    /// 分类搜索（`/weapi/cloudsearch/get/web`）
+    /// 分类搜索。
+    ///
+    /// 真机实测 `/weapi/cloudsearch/get/web` 返回 `code:400`（参数错误），
+    /// 参考实现的 `cloudsearch.js` 用的是 `cloudsearch/pc`，所以先试 pc、再退回 get/web。
     ///
     /// type：1 单曲 / 1000 歌单 / 100 歌手 / 10 专辑
     pub fn search_type(
@@ -865,6 +920,13 @@ impl NcmClient {
         params.insert("offset".to_string(), json!(offset));
         params.insert("limit".to_string(), json!(limit));
         params.insert("total".to_string(), json!("true"));
+
+        let pc = self.weapi("/weapi/cloudsearch/pc", params.clone());
+        if let Ok(v) = &pc {
+            if v.get("result").is_some() {
+                return Ok(v.clone());
+            }
+        }
         self.weapi("/weapi/cloudsearch/get/web", params)
     }
 

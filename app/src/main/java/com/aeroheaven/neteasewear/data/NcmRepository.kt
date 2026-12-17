@@ -501,7 +501,10 @@ class NcmRepository(private val prefs: Prefs) {
     suspend fun artistSongs(id: Long): List<Song> {
         val data = call("artistSongs") { put("id", id.toString()) }
         requireOk(data)
-        return data.optJSONArray("hotSongs")?.toSongs().orEmpty()
+        // 新端点 `v1/artist/songs` 返回 songs，老的 `v1/artist/{id}` 返回 hotSongs，
+        // Rust 侧两条都会试，这里两个都认
+        val array = data.optJSONArray("songs") ?: data.optJSONArray("hotSongs")
+        return array?.toSongs().orEmpty()
     }
 
     /** 专辑曲目 */

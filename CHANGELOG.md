@@ -18,6 +18,11 @@
 - 改成三态 `CoverResult`：`Ready` / `Broken`（真失败，才进冷却、才显示重试标记）/
   `Busy`（没排到队，退避重试 4 次，不标红、不写冷却）；许可等待 6s → 12s
 - 调试服务加 `/perf?on=1` 远程开关帧率采样、`/logclear` 清日志，调试时我自己开自己读
+- **连上真机逐个调用接口，又抓出三个坏端点**（都是不报错、只是永远空列表）：
+  歌手 `v1/artist/{id}` → 404，改 `v1/artist/songs`（老的留兜底）；
+  专辑 `v1/album/{id}` → 404，加 eapi 通道兜底；
+  分类搜索 `cloudsearch/get/web` → 400，改 `cloudsearch/pc`（失败退回 get/web）。
+  云盘 `userCloud` 正常（414 首）。Kotlin 侧歌手列表兼容 `songs` / `hotSongs`
 
 顺带记录本轮真机验证通过的两件事：红心列表 `/weapi/song/like/get` 返回 `{code:200, ids:[...]}`
 并同步到 **421 首**（此前恒为 0）；应用内下载的分段边界与单连接下载 **SHA256 逐字节一致**。
