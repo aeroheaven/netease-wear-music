@@ -38,7 +38,14 @@ object PlayerHolder {
         val connected: Boolean = false,
         val playing: Boolean = false,
         val index: Int = -1,
-        val positionMs: Long = 0L,
+        /**
+         * 播放进度**不在**这里。
+         *
+         * 这个 State 被 NcmApp 顶层 collectAsState() 订阅着，等于整棵界面树都在看它；
+         * 一旦把每 200ms / 每 2s 都在变的 positionMs 放进来，「数据类逐字段比较」就会
+         * 认为内容变了并发布，于是每次粗同步都制造一次全树重组 —— 真机上表现为
+         * 所有列表每两秒顿一下。进度单独走 [PlayerHolder.positionMs]，谁要谁订阅。
+         */
         val durationMs: Long = 0L,
         val queue: List<Song> = emptyList(),
         val playMode: PlayMode = PlayMode.Sequence,
@@ -287,7 +294,6 @@ object PlayerHolder {
             connected = true,
             playing = mediaController.isPlaying,
             index = index,
-            positionMs = position,
             durationMs = if (duration != C.TIME_UNSET && duration > 0) duration else fallbackDuration,
         )
         // 数据类逐字段比较：内容没变就不发布，避免轮询本身制造全树重组
@@ -321,7 +327,6 @@ object PlayerHolder {
             queue = emptyList(),
             index = -1,
             playing = false,
-            positionMs = 0L,
             durationMs = 0L,
             error = null,
         )

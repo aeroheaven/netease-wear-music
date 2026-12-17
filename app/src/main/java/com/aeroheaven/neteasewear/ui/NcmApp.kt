@@ -371,7 +371,7 @@ fun NcmApp(
             repo.scrobble(
                 id = songId,
                 sourceId = currentPlaylistId.toString(),
-                playedSeconds = latest.positionMs / 1000,
+                playedSeconds = PlayerHolder.positionMs.value / 1000,
             )
         }
     }
@@ -701,6 +701,9 @@ fun NcmApp(
             }
         }
     }
+
+    // 帧率采样宿主：默认关闭，开了才挂每帧回调（见 PerfProbe）
+    PerfProbeHost()
 
     val isMain = nav.current == Screen.Home || nav.current == Screen.Search || nav.current == Screen.Mine
     val mainTab = when (nav.current) {

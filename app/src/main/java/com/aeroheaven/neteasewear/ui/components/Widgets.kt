@@ -508,8 +508,16 @@ fun SongRow(
         // 20dp：三位数序号（长歌单）也不会被挤换行
         Box(modifier = Modifier.width(20.dp), contentAlignment = Alignment.Center) {
             if (playing) {
-                // 只有正在播放的那一行才有动画，列表里最多一个
-                InfiniteProgressIndicator(size = 12.dp, color = Accent)
+                // 这里原来是一个无限旋转的进度环。无限动画是「每帧都要重绘」的常驻开销，
+                // 只要当前播放的歌出现在列表里（首页 / 歌单 / 云盘 / 队列都会），
+                // 列表就得每帧陪它重画一次；而搜索结果里通常没有当前这首歌，
+                // 于是出现「只有搜索页不卡」这种怪现象。换成静态标记。
+                Icon(
+                    imageVector = MiuixIcons.Play,
+                    contentDescription = "正在播放",
+                    tint = Accent,
+                    modifier = Modifier.size(12.dp),
+                )
             } else {
                 // 这里曾经写成 "${'$'}{index + 1}"，屏幕上就是一串字面量「$ {index + 1}」，
                 // 还被 16dp 宽的列挤成四行、把整行撑到三分之一屏（真机截图看到的）

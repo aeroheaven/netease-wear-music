@@ -113,7 +113,7 @@ internal fun LyricsPage(
     // 歌词只需要知道「现在第几句」，不需要 200ms 的进度精度。
     // 所以量化到 500ms 再写状态（整页重组从每秒 5 次降到 2 次），
     // 并且手指正在翻歌词时干脆不刷新——否则刷新会和手势抢帧，还把列表拽回当前句。
-    var positionMs by remember { mutableLongStateOf(PlayerHolder.state.value.positionMs) }
+    var positionMs by remember { mutableLongStateOf(PlayerHolder.positionMs.value) }
     LaunchedEffect(listState) {
         PlayerHolder.positionMs.collectLatest { p ->
             if (listState.isScrollInProgress) return@collectLatest

@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aeroheaven.neteasewear.data.Prefs
 import com.aeroheaven.neteasewear.ui.LocalScreenShape
+import com.aeroheaven.neteasewear.ui.PerfProbe
+import com.aeroheaven.neteasewear.ui.PerfProbeRow
 import com.aeroheaven.neteasewear.ui.ScreenShape
 import com.aeroheaven.neteasewear.ui.components.Muted
 import com.aeroheaven.neteasewear.ui.components.NavRow
@@ -284,6 +286,11 @@ fun SettingsScreen(
                     leading = { Icon(MiuixIcons.FavoritesFill, null, tint = Muted, modifier = Modifier.size(17.dp)) },
                     onClick = onRetryLikes,
                 )
+            }
+
+            item {
+                // 诊断用：把「有点卡」变成数字。开 12 秒自动停，省得常开费电
+                PerfProbeRow(onToggle = { PerfProbe.enabled = !PerfProbe.enabled })
             }
 
             if (recentKeys.isNotBlank()) {

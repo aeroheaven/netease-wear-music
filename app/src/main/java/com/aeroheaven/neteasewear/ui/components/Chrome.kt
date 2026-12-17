@@ -107,7 +107,7 @@ fun MiniPlayer(
     val song = state.current ?: return
     // 进度订阅加一道闸：任何列表正在滑动时就不写状态。迷你条常驻在每个页面底部，
     // 一滑列表就是「每 200ms 一次重组」和手势抢同一批帧；冻结 0.3 秒没人看得出来。
-    var positionMs by remember { mutableLongStateOf(PlayerHolder.state.value.positionMs) }
+    var positionMs by remember { mutableLongStateOf(PlayerHolder.positionMs.value) }
     LaunchedEffect(Unit) {
         PlayerHolder.positionMs.collectLatest { if (!isScrollingLists()) positionMs = it }
     }
