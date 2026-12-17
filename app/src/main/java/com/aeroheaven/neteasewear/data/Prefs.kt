@@ -193,6 +193,15 @@ class Prefs(context: Context) {
         value.replace('|', ' ').replace('\n', ' ').replace('\r', ' ').trim()
 
     /**
+     * 更新源：`auto`（先直连，失败走镜像）/ `direct` / `mirror`。
+     *
+     * 国内直连 GitHub 的 Releases 经常断，所以检查更新和下载直链都按这一项拼 URL。
+     */
+    var updateSource: String
+        get() = sp.getString(KEY_SOURCE, "auto") ?: "auto"
+        set(value) = sp.edit { putString(KEY_SOURCE, value) }
+
+    /**
      * 开发者模式是否已解锁（关于页连点版本号 5 次）。
      *
      * 存下来是为了「不用每次重装都再点一遍」，而不是为了安全 —— 这个 App 没有
@@ -223,6 +232,7 @@ class Prefs(context: Context) {
         private const val KEY_NAV = "nav_history"
         private const val KEY_RECENT_KEYS = "recent_keys"
         private const val KEY_DEV = "dev_unlocked"
+        private const val KEY_SOURCE = "update_source"
 
         /** 协议版本：改这里就会让所有用户重新确认一次 */
         const val TERMS_VERSION = 1

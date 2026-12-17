@@ -28,6 +28,7 @@ sealed interface Screen {
     data object MyPlaylists : Screen
     data object Queue : Screen
     data object About : Screen
+    data object Config : Screen
     data object Dev : Screen
 }
 
@@ -52,6 +53,7 @@ internal fun screenFromTag(tag: String): Screen? = when (tag) {
     "MyPlaylists" -> Screen.MyPlaylists
     "Queue" -> Screen.Queue
     "About" -> Screen.About
+    "Config" -> Screen.Config
     "Dev" -> Screen.Dev
     else -> null
 }

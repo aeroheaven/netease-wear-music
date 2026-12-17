@@ -67,6 +67,8 @@ data class UpdateInfo(
     val apkUrl: String,
     /** Release 正文的前几行，够在表盘上说明「为什么要更」*/
     val notes: String,
+    /** 这次是从哪个源拿到的：直连 / 镜像 */
+    val via: String = "",
 )
 
 /** 当前账号 */

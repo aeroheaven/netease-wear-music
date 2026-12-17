@@ -13,9 +13,16 @@ import org.json.JSONObject
 class NcmRepository(private val prefs: Prefs) {
 
     companion object {
-        /** 检查更新用的 Releases 接口（GitHub 公开 API，不需要 token） */
-        private const val UPDATE_URL =
+        /**
+         * Releases 接口与镜像前缀。
+         *
+         * 镜像实测过几个：`ghproxy.net` 对 API 返回 403、`ghfast.top` / `mirror.ghproxy.com`
+         * 直接超时，只有 gh-proxy.org 的 API 与下载都能通，所以内置它一个，
+         * 并保留「仅直连 / 仅镜像 / 自动」三档让用户按网络情况切。
+         */
+        private const val UPDATE_API =
             "https://api.github.com/repos/aeroheaven/netease-wear-music/releases/latest"
+        const val MIRROR_PREFIX = "https://gh-proxy.org/"
 
         /** 取不到地址时的降档顺序 */
         private val QUALITY_FALLBACK = mapOf(
@@ -343,35 +350,58 @@ class NcmRepository(private val prefs: Prefs) {
      *
      * 走 Rust 的 `fetchBytes` 而不是 HttpURLConnection：那条路用的是内置根证书，
      * 不受杂牌固件信任库 / 代理篡改的影响。这个请求与网易无关，不带 cookie。
+     *
+     * [source] 为 `auto` 时先试直连、失败再试镜像；返回里 [UpdateInfo.via] 说明这次
+     * 实际走的是哪条，界面要显示出来（不然用户不知道直链能不能下载）。
      */
-    suspend fun latestRelease(currentVersion: String): UpdateInfo {
-        val bytes = withContext(Dispatchers.IO) {
-            runCatching { NcmBridge.fetchBytes(UPDATE_URL) }.getOrNull()
-        } ?: throw NcmException("检查失败：连不上 GitHub（网络或被墙）")
-        val root = runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }
-            .getOrElse { throw NcmException("检查失败：返回不是 JSON") }
-        val tag = root.optString("tag_name").removePrefix("v")
-        var apk = ""
-        root.optJSONArray("assets")?.let { assets ->
-            for (i in 0 until assets.length()) {
-                val item = assets.optJSONObject(i) ?: continue
-                if (item.optString("name").endsWith(".apk")) {
-                    apk = item.optString("browser_download_url")
-                    break
+    suspend fun latestRelease(currentVersion: String, source: String = "auto"): UpdateInfo {
+        val urls = when (source) {
+            "direct" -> listOf(UPDATE_API)
+            "mirror" -> listOf(MIRROR_PREFIX + UPDATE_API)
+            else -> listOf(UPDATE_API, MIRROR_PREFIX + UPDATE_API)
+        }
+        var lastError = "无可用源"
+        for (url in urls) {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching { NcmBridge.fetchBytes(url) }.getOrNull()
+            }
+            if (bytes == null || bytes.isEmpty()) {
+                lastError = "无响应"
+                continue
+            }
+            val root = runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }.getOrNull()
+            if (root == null || !root.has("tag_name")) {
+                // 镜像被劫持 / 返回限流页时会走到这里，把开头记下来才好判断
+                lastError = "返回异常 ${String(bytes, Charsets.UTF_8).take(48)}"
+                continue
+            }
+            val mirror = url.startsWith(MIRROR_PREFIX)
+            val tag = root.optString("tag_name").removePrefix("v")
+            var apk = ""
+            root.optJSONArray("assets")?.let { assets ->
+                for (i in 0 until assets.length()) {
+                    val item = assets.optJSONObject(i) ?: continue
+                    if (item.optString("name").endsWith(".apk")) {
+                        apk = item.optString("browser_download_url")
+                        break
+                    }
                 }
             }
+            if (apk.isNotBlank() && mirror) apk = MIRROR_PREFIX + apk
+            val notes = root.optString("body")
+                .lines()
+                .filter { it.isNotBlank() && !it.startsWith("#") }
+                .joinToString(" ")
+                .take(200)
+            return UpdateInfo(
+                latest = tag,
+                hasUpdate = tag.isNotBlank() && versionGreater(tag, currentVersion),
+                apkUrl = apk,
+                notes = notes,
+                via = if (mirror) "镜像" else "直连",
+            )
         }
-        val notes = root.optString("body")
-            .lines()
-            .filter { it.isNotBlank() && !it.startsWith("#") }
-            .joinToString(" ")
-            .take(200)
-        return UpdateInfo(
-            latest = tag.ifBlank { currentVersion },
-            hasUpdate = tag.isNotBlank() && versionGreater(tag, currentVersion),
-            apkUrl = apk,
-            notes = notes,
-        )
+        throw NcmException("检查失败：${urls.size} 个源都没通（$lastError）")
     }
 
     /** 逐段数字比较：1.9.12 > 1.9.9 */

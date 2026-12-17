@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.aeroheaven.neteasewear.data.Album
 import com.aeroheaven.neteasewear.data.Artist
 import com.aeroheaven.neteasewear.ui.screens.AboutScreen
+import com.aeroheaven.neteasewear.ui.screens.ConfigScreen
 import com.aeroheaven.neteasewear.ui.screens.DevScreen
 import com.aeroheaven.neteasewear.data.UpdateInfo
 import com.aeroheaven.neteasewear.ui.screens.SearchType
@@ -128,6 +129,8 @@ fun NcmApp(
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var updateChecking by remember { mutableStateOf(false) }
     var updateError by remember { mutableStateOf<String?>(null) }
+    /** 更新源：auto / direct / mirror（国内直连 Releases 经常断） */
+    var updateSource by remember { mutableStateOf(prefs.updateSource) }
     /** 关于页版本号连点计数，5 次解锁开发者模式 */
     var versionTaps by remember { mutableIntStateOf(0) }
     var devUnlocked by remember { mutableStateOf(prefs.devUnlocked) }
@@ -218,15 +221,15 @@ fun NcmApp(
         updateChecking = true
         updateError = null
         scope.launch {
-            runCatching { repo.latestRelease(DebugLog.versionName.ifBlank { "0" }) }
+            runCatching { repo.latestRelease(DebugLog.versionName.ifBlank { "0" }, updateSource) }
                 .onSuccess { info ->
                     updateInfo = info
-                    DebugLog.i("update", "latest=${info.latest} hasUpdate=${info.hasUpdate} apk=${info.apkUrl.isNotBlank()}")
+                    DebugLog.i("update", "latest=${info.latest} hasUpdate=${info.hasUpdate} via=${info.via} apk=${info.apkUrl.isNotBlank()}")
                     if (info.hasUpdate) {
                         if (info.apkUrl.isNotBlank()) copyText(info.apkUrl)
-                        toast("发现新版 ${info.latest}，直链已复制")
+                        toast("发现新版 ${info.latest}（${info.via}），直链已复制")
                     } else {
-                        toast("当前已是最新版本")
+                        toast("当前已是最新版本（${info.via}）")
                     }
                 }
                 .onFailure {
@@ -591,6 +594,25 @@ fun NcmApp(
                         checkUpdate()
                     }
                 },
+                updateSource = updateSource,
+                onCycleSource = {
+                    updateSource = when (updateSource) {
+                        "auto" -> "direct"
+                        "direct" -> "mirror"
+                        else -> "auto"
+                    }
+                    prefs.updateSource = updateSource
+                    // 换源后旧结果不再代表当前配置，清掉让用户重新检查
+                    updateInfo = null
+                    updateError = null
+                    val label = when (updateSource) {
+                        "auto" -> "自动（先直连，不通走镜像）"
+                        "direct" -> "仅直连 GitHub"
+                        else -> "仅镜像 gh-proxy.org"
+                    }
+                    DebugLog.i("update", "切换更新源 $label")
+                    toast("更新源：$label")
+                },
                 onOpenTerms = { showingTerms = true },
                 devUnlocked = devUnlocked,
                 onVersionTap = {
@@ -620,41 +642,8 @@ fun NcmApp(
                 nickname = prefs.nickname,
                 uid = prefs.uid,
                 avatar = prefs.avatar,
-                quality = quality,
-                appliedQuality = prefs.qualityApplied,
-                uiScale = uiScale,
-                autoFit = autoFit,
-                edgeInset = edgeInset,
-                listImages = listImages,
-                onListImagesChange = onListImagesChange,
-                recentKeys = prefs.recentKeys,
                 likesCount = if (LikesHolder.synced) LikesHolder.ids.size else -1,
                 likesLoading = feed.likesLoading,
-                likesError = feed.likesError,
-                onRetryLikes = {
-                    feed.refreshLikes(force = true)
-                    toast("正在重新同步收藏…")
-                },
-                onClearKeys = {
-                    prefs.recentKeys = ""
-                    toast("按键记录已清空，再去按几下侧键")
-                },
-                effectiveScale = effectiveScale,
-                screenWidthDp = screenWidthDp,
-                screenHeightDp = screenHeightDp,
-                onOpenLiked = { openLiked() },
-                onOpenAbout = { nav.push(Screen.About) },
-                onOpenMyPlaylists = {
-                    feed.loadMine()
-                    nav.push(Screen.MyPlaylists)
-                },
-                onOpenTerms = { showingTerms = true },
-                onOpenCloud = { loadSongs("我的云盘") { repo.cloudSongs() } },
-                onOpenRecent = { openRecent() },
-                onClearCache = {
-                    com.aeroheaven.neteasewear.ui.components.clearImageCache()
-                    toast("封面缓存已清空，列表会重新拉图")
-                },
                 playMode = playerState.playMode.label,
                 onCyclePlayMode = {
                     val mode = PlayerHolder.cyclePlayMode()
@@ -678,16 +667,15 @@ fun NcmApp(
                     sleepUntil = if (next == 0) 0L else System.currentTimeMillis() + next * 60_000L
                     toast(if (next == 0) "睡眠定时已关闭" else "睡眠定时 ${next} 分钟")
                 },
-                onQualityChange = {
-                    quality = it
-                    prefs.quality = it
-                    // 清掉上次的实际档位，避免提示串台
-                    prefs.qualityApplied = ""
-                    toast("音质已切换为 ${Prefs.QUALITY_LABELS[it] ?: it}")
+                onOpenLiked = { openLiked() },
+                onOpenMyPlaylists = {
+                    feed.loadMine()
+                    nav.push(Screen.MyPlaylists)
                 },
-                onUiScaleChange = onUiScaleChange,
-                onAutoFitChange = onAutoFitChange,
-                onEdgeInsetChange = onEdgeInsetChange,
+                onOpenCloud = { loadSongs("我的云盘") { repo.cloudSongs() } },
+                onOpenRecent = { openRecent() },
+                onOpenAbout = { nav.push(Screen.About) },
+                onOpenConfig = { nav.push(Screen.Config) },
                 onLogout = {
                     scope.launch {
                         repo.logout()
@@ -699,6 +687,47 @@ fun NcmApp(
                         nav.reset(Screen.Login)
                     }
                 },
+            )
+
+            // 显示 / 音质 / 诊断类：从「我的」里挪出来，那一页原来要滑十几屏才够到退出登录
+            Screen.Config -> ConfigScreen(
+                quality = quality,
+                appliedQuality = prefs.qualityApplied,
+                uiScale = uiScale,
+                autoFit = autoFit,
+                edgeInset = edgeInset,
+                listImages = listImages,
+                recentKeys = prefs.recentKeys,
+                likesCount = if (LikesHolder.synced) LikesHolder.ids.size else -1,
+                likesLoading = feed.likesLoading,
+                likesError = feed.likesError,
+                effectiveScale = effectiveScale,
+                screenWidthDp = screenWidthDp,
+                screenHeightDp = screenHeightDp,
+                onQualityChange = {
+                    quality = it
+                    prefs.quality = it
+                    // 清掉上次的实际档位，避免提示串台
+                    prefs.qualityApplied = ""
+                    toast("音质已切换为 ${Prefs.QUALITY_LABELS[it] ?: it}")
+                },
+                onUiScaleChange = onUiScaleChange,
+                onAutoFitChange = onAutoFitChange,
+                onEdgeInsetChange = onEdgeInsetChange,
+                onListImagesChange = onListImagesChange,
+                onRetryLikes = {
+                    feed.refreshLikes(force = true)
+                    toast("正在重新同步收藏…")
+                },
+                onClearKeys = {
+                    prefs.recentKeys = ""
+                    toast("按键记录已清空，再去按几下侧键")
+                },
+                onClearCache = {
+                    com.aeroheaven.neteasewear.ui.components.clearImageCache()
+                    toast("封面缓存已清空，列表会重新拉图")
+                },
+                onBack = { nav.pop() },
             )
 
             Screen.Playlists -> PlaylistListScreen(

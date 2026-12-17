@@ -50,6 +50,9 @@ fun AboutScreen(
     checkingUpdate: Boolean,
     updateError: String?,
     onCheckUpdate: () -> Unit,
+    /** auto / direct / mirror，点一下循环切换 */
+    updateSource: String,
+    onCycleSource: () -> Unit,
     onOpenTerms: () -> Unit,
     devUnlocked: Boolean,
     onVersionTap: () -> Unit,
@@ -103,6 +106,17 @@ fun AboutScreen(
                 },
                 action = if (update != null && update.hasUpdate) "复制直链" else "检查",
                 onClick = onCheckUpdate,
+            )
+
+            InfoCard(
+                title = "更新源",
+                subtitle = when (updateSource) {
+                    "direct" -> "仅直连 GitHub，不走镜像"
+                    "mirror" -> "仅镜像 gh-proxy.org（国内更稳）"
+                    else -> "自动：先直连，不通再走镜像" + (update?.via?.let { " · 上次走「$it」" } ?: "")
+                },
+                action = "切换",
+                onClick = onCycleSource,
             )
 
             if (updateError != null) {
