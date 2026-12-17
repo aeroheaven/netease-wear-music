@@ -32,6 +32,23 @@ import java.util.Locale
  */
 object DevServer {
 
+    private const val JSON = "application/json; charset=utf-8"
+    private const val TEXT = "text/plain; charset=utf-8"
+
+    /**
+     * 禁止远程调用的方法。
+     *
+     * `fetchBytes` 能抓任意 URL（等于把表变成代理），`getCookie` / `setCookie` / 登录类
+     * 方法能读或改凭据，`init` / `logout` 会动登录态 —— 调试用不上，一律挡掉。
+     */
+    private val BLOCKED = setOf(
+        "fetchBytes", "getCookie", "setCookie", "init", "logout",
+        "login", "loginCaptcha", "sendCaptcha",
+    )
+
+    /** 返回里出现这些字段名就替换成 ***，避免把凭据顺着调试接口送出去 */
+    private val SENSITIVE = setOf("token", "tokenExpire", "tokenexpity", "cookie", "password", "pwd", "mobile", "phone")
+
     var running by mutableStateOf(false)
         private set
 
@@ -112,27 +129,88 @@ object DevServer {
             if (line.isEmpty()) break
         }
         val parts = requestLine.split(' ')
-        val path = parts.getOrNull(1).orEmpty()
+        val target = parts.getOrNull(1).orEmpty()
+        val path = target.substringBefore('?')
+        val query = parseQuery(target.substringAfter('?', ""))
         hits++
-        lastPath = path
-        val body = when {
-            path.startsWith("/logs") -> DebugLog.dump()
-            else -> statusJson()
+        lastPath = target
+        val (body, type) = when {
+            path == "/ping" -> "pong ${DebugLog.versionName} ${android.os.SystemClock.elapsedRealtime()}" to TEXT
+            path == "/logs" -> DebugLog.dump(query["grep"], query["limit"]?.toIntOrNull() ?: 400) to TEXT
+            path == "/call" -> callApi(query) to JSON
+            else -> statusJson() to JSON
         }
-        val contentType = if (path.startsWith("/logs")) "text/plain; charset=utf-8" else "application/json; charset=utf-8"
         val bytes = body.toByteArray()
         val out = socket.getOutputStream()
         out.write(
             (
                 "HTTP/1.1 200 OK\r\n" +
-                    "Content-Type: $contentType\r\n" +
+                    "Content-Type: $type\r\n" +
                     "Content-Length: ${bytes.size}\r\n" +
+                    // 带上 CORS，手机浏览器里开个页面也能直接轮询
+                    "Access-Control-Allow-Origin: *\r\n" +
                     "Cache-Control: no-store\r\n" +
                     "Connection: close\r\n\r\n"
                 ).toByteArray(),
         )
         out.write(bytes)
         out.flush()
+    }
+
+    /**
+     * 远程调用核心接口，返回**原始 JSON**（脱敏后）。
+     *
+     * 这是整个调试服务里最有用的一条：接口到底返回什么、字段叫什么、是不是被风控，
+     * 我自己 curl 一下就知道，不用来回让你截图。
+     *
+     * 因此刻意排除掉能读走凭据、或能被当成通用 HTTP 代理的方法。
+     */
+    private fun callApi(query: Map<String, String>): String {
+        val method = query["method"].orEmpty()
+        if (method.isBlank()) return """{"error":"用法 /call?method=recommendSongs&args={...}"}"""
+        if (method in BLOCKED) {
+            DebugLog.w("dev", "拒绝调用 $method")
+            return """{"error":"$method 不允许远程调用（涉及凭据或任意 URL 抓取）"}"""
+        }
+        val args = runCatching { JSONObject(urlDecode(query["args"].orEmpty())) }.getOrElse { JSONObject() }
+        val started = android.os.SystemClock.elapsedRealtime()
+        val result = runCatching { NcmBridge.call(method, args) }
+        val cost = android.os.SystemClock.elapsedRealtime() - started
+        DebugLog.i("dev", "远程调用 $method ${cost}ms args=$args")
+        return result.map { sanitize(it) }
+            .getOrElse { """{"error":"${it.message?.replace("\"", "'")}","ms":$cost}""" }
+            .toString()
+    }
+
+    private fun parseQuery(raw: String): Map<String, String> =
+        raw.split('&').mapNotNull { pair ->
+            if (pair.isBlank()) return@mapNotNull null
+            val key = pair.substringBefore('=')
+            key to urlDecode(pair.substringAfter('=', ""))
+        }.toMap()
+
+    private fun urlDecode(value: String): String = runCatching {
+        java.net.URLDecoder.decode(value, "UTF-8")
+    }.getOrDefault(value)
+
+    /** 递归抹掉凭据类字段，避免调试接口把 token / cookie 送出去 */
+    private fun sanitize(value: Any?): Any? = when (value) {
+        is JSONObject -> {
+            val out = JSONObject()
+            for (key in value.keys()) {
+                val child = value.opt(key)
+                if (key.lowercase() in SENSITIVE) out.put(key, "***") else out.put(key, sanitize(child))
+            }
+            out
+        }
+
+        is org.json.JSONArray -> {
+            val out = JSONArray()
+            for (i in 0 until value.length()) out.put(sanitize(value.opt(i)))
+            out
+        }
+
+        else -> value
     }
 
     /** 一次性把「我 debug 需要知道的一切」导出成 JSON */

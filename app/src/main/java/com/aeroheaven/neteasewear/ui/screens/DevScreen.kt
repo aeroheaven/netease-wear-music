@@ -101,10 +101,11 @@ fun DevScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "/logs 为纯文本全文 · 最近请求 ${DevServer.lastPath.ifBlank { "无" }}",
+                            text = "/logs 纯文本 · /call?method=recommendSongs 远程调接口 · /ping 探活 · 最近 ${DevServer.lastPath.ifBlank { "无" }}",
                             fontSize = 9.sp,
                             color = Muted,
-                            maxLines = 1,
+                            maxLines = 2,
+                            lineHeight = 11.sp,
                         )
                     }
                     Text(text = "复制", fontSize = 11.sp, color = Accent)

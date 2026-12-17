@@ -3,9 +3,21 @@
 > 每个 Release 的正文只写**本次**改动（见 [RELEASE_NOTES.md](RELEASE_NOTES.md)），
 > 完整历史集中在这里。README 不记录更新内容。
 
-最新版本：**v1.9.12**
+最新版本：**v1.9.13**
 
 ---
+
+## v1.9.13 调试服务从「只读」升级成「我能自己查」
+
+- `/ping` 探活（返回版本与运行时长）
+- `/logs?grep=net&limit=200` 按标签或内容过滤日志
+- **`/call?method=recommendSongs&args={"limit":3}`**：远程调用 Rust 核心接口并返回**原始 JSON**
+  （递归脱敏 token / cookie / password / mobile；`fetchBytes`、`getCookie`、`setCookie`、
+  登录与登出类一律拒绝——前者等于把表变成通用代理，后者能碰凭据）
+- 响应加 `Access-Control-Allow-Origin: *`，手机浏览器开个页面也能轮询
+- 开发者页把三个接口路径直接列出来，方便你截图或复制给我
+
+有了 `/call`，接口字段对不对、是不是被风控，我自己 curl 一次就知道，不用再来回让你截图。
 
 ## v1.9.12 播放页自适应 + 关于页 + 开发者模式
 

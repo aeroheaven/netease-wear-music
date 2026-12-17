@@ -100,15 +100,17 @@ object DebugLog {
     /** 从 init（进程起来）算到现在跑了多久 */
     fun uptimeSec(): Long = (SystemClock.elapsedRealtime() - startedAt) / 1000
 
-    /** 纯文本全文，用于复制 / 截图给开发者 */
-    fun dump(): String = buildString {
+    /** 纯文本全文，用于复制 / 截图给开发者；grep 按标签或内容过滤 */
+    fun dump(grep: String? = null, limit: Int = 400): String = buildString {
         val uptime = (SystemClock.elapsedRealtime() - startedAt) / 1000
         appendLine("ncm-wear $versionName($versionCode) · 运行 ${uptime}s · 错误 $errorCount / 记录 $netCalls")
+        if (grep != null) appendLine("过滤: $grep")
         appendLine("perf: ${PerfProbe.summary()}")
         appendLine("nav: ${Nav.current} depth=${Nav.depth}")
         appendLine("likes: synced=${LikesHolder.synced} count=${LikesHolder.ids.size}")
         appendLine("----")
-        for (e in recent(400)) {
+        for (e in recent(limit.coerceAtLeast(1))) {
+            if (grep != null && !e.tag.contains(grep, true) && !e.msg.contains(grep, true)) continue
             append(time.format(Date(e.wall)))
             append(' ').append(e.level).append('/').append(e.tag).append(' ').appendLine(e.msg)
         }
