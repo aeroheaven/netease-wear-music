@@ -4,7 +4,7 @@
 //! 具体的字段裁剪在 Kotlin 侧完成，避免 Rust 与 UI 层强耦合。
 
 use std::fs::File;
-use std::io::{Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -145,15 +145,22 @@ fn fetch_range(
         return Err(anyhow!("段 {start}-{end} 返回 {}", resp.status()));
     }
     let mut off = start;
-    while let Some(chunk) = resp.chunk()? {
-        let len = chunk.len() as u64;
+    // blocking Response 没有 chunk()（那是 async 版的），它实现 std::io::Read
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        let n = resp
+            .read(&mut buf)
+            .with_context(|| format!("段 {start}-{end} 读取失败"))?;
+        if n == 0 {
+            break;
+        }
         {
             let mut f = file.lock().map_err(|_| anyhow!("文件锁被污染"))?;
             f.seek(SeekFrom::Start(off))?;
-            f.write_all(&chunk)?;
+            f.write_all(&buf[..n])?;
         }
-        off += len;
-        DOWNLOAD_DONE.fetch_add(len, Ordering::Relaxed);
+        off += n as u64;
+        DOWNLOAD_DONE.fetch_add(n as u64, Ordering::Relaxed);
     }
     if off - start != expect {
         return Err(anyhow!("段 {start}-{end} 只收到 {} 字节", off - start));
@@ -175,14 +182,18 @@ fn download_single(client: &Client, url: &str, path: &str) -> Result<u64> {
         File::create(path).with_context(|| format!("无法写入 {path}"))?,
     ));
     let mut total = 0u64;
-    while let Some(chunk) = resp.chunk()? {
-        let len = chunk.len() as u64;
+    let mut buf = vec![0u8; 128 * 1024];
+    loop {
+        let n = resp.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
         {
             let mut f = file.lock().map_err(|_| anyhow!("文件锁被污染"))?;
-            f.write_all(&chunk)?;
+            f.write_all(&buf[..n])?;
         }
-        total += len;
-        DOWNLOAD_DONE.fetch_add(len, Ordering::Relaxed);
+        total += n as u64;
+        DOWNLOAD_DONE.fetch_add(n as u64, Ordering::Relaxed);
     }
     let f = file.lock().map_err(|_| anyhow!("文件锁被污染"))?;
     f.sync_all()?;
