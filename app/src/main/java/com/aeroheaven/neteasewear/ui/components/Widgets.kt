@@ -165,6 +165,23 @@ val Muted = Color(0xFF9A9AA2)
  */
 private const val IMAGE_CACHE_BYTES = 12 * 1024 * 1024
 
+/**
+ * 取一张封面的三种结局。
+ *
+ * **必须区分「没排到队」和「真取不到」**：同时最多 4 张在解码，一屏十几张图时后面几张
+ * 排队超时是常态。原来把它当成失败写进冷却，结果明明能下的图被标成红色「取图失败」，
+ * 60 秒内还不再试——真机日志里三张图在 5ms 内连续报失败，就是这个。
+ */
+private sealed class CoverResult {
+    class Ready(val bitmap: ImageBitmap) : CoverResult()
+
+    /** 网络或解码确实失败，可以进冷却、可以显示重试标记 */
+    object Broken : CoverResult()
+
+    /** 没排到解码许可，稍后再试就行，不算失败 */
+    object Busy : CoverResult()
+}
+
 private val imageCache = object : LruCache<String, ImageBitmap>(IMAGE_CACHE_BYTES) {
     // ImageBitmap 没有跨平台可用的 byteCount，按 ARGB_8888 估算即可
     override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
@@ -187,7 +204,7 @@ fun clearImageCache() {
  * 列表里同一张封面常被多行同时引用（同一歌手的多首歌），快速滚动时 Composable
  * 还会反复重建；没有这一步就会对同一个 CDN 发好几份请求。
  */
-private val inFlight = ConcurrentHashMap<String, CompletableDeferred<ImageBitmap?>>()
+private val inFlight = ConcurrentHashMap<String, CompletableDeferred<CoverResult>>()
 
 /** 明确失败过的地址，冷却期内不再重试（失败一次可能要耗掉 8 秒超时） */
 private val failedAt = ConcurrentHashMap<String, Long>()
@@ -227,19 +244,26 @@ private fun coverSizePx(requestPx: Int): Int = when {
     else -> 360
 }
 
-private suspend fun loadImage(rawUrl: String, requestPx: Int): ImageBitmap? {
+private suspend fun loadImage(rawUrl: String, requestPx: Int): CoverResult {
     val sized = coverSizePx(requestPx)
     val url = if (rawUrl.contains("?")) rawUrl else "$rawUrl?param=${sized}y$sized"
-    imageCache.get(url)?.let { return it }
-    val failed = failedAt[url]
-    if (failed != null && System.currentTimeMillis() - failed < FAIL_COOLDOWN_MS) return null
+    imageCache.get(url)?.let { return CoverResult.Ready(it) }
+    val cooldownUntil = failedAt[url]
+    if (cooldownUntil != null && System.currentTimeMillis() - cooldownUntil < FAIL_COOLDOWN_MS) {
+        return CoverResult.Broken
+    }
 
     val deferred = inFlight.getOrPut(url) {
-        CompletableDeferred<ImageBitmap?>().also { promise ->
+        CompletableDeferred<CoverResult>().also { promise ->
             imageScope.launch {
-                val bitmap = runCatching { downloadCover(url) }.getOrNull()
-                if (bitmap == null) failedAt[url] = System.currentTimeMillis() else imageCache.put(url, bitmap)
-                promise.complete(bitmap)
+                val result = runCatching { downloadCover(url) }.getOrDefault(CoverResult.Broken)
+                when (result) {
+                    is CoverResult.Ready -> imageCache.put(url, result.bitmap)
+                    is CoverResult.Broken -> failedAt[url] = System.currentTimeMillis()
+                    // 排队超时不写冷却：那是本机忙，不是这张图取不到
+                    is CoverResult.Busy -> Unit
+                }
+                promise.complete(result)
                 inFlight.remove(url)
             }
         }
@@ -247,12 +271,14 @@ private suspend fun loadImage(rawUrl: String, requestPx: Int): ImageBitmap? {
     return try {
         deferred.await()
     } catch (_: CancellationException) {
-        null
+        CoverResult.Broken
     }
 }
 
-private suspend fun downloadCover(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
-    if (!decodePermits.tryAcquire(6, java.util.concurrent.TimeUnit.SECONDS)) return@withContext null
+private suspend fun downloadCover(url: String): CoverResult = withContext(Dispatchers.IO) {
+    if (!decodePermits.tryAcquire(12, java.util.concurrent.TimeUnit.SECONDS)) {
+        return@withContext CoverResult.Busy
+    }
     try {
         val raw = NcmBridge.fetchBytes(url)?.let { bytes ->
             runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions()) }.getOrNull()
@@ -266,7 +292,8 @@ private suspend fun downloadCover(url: String): ImageBitmap? = withContext(Dispa
             conn.setRequestProperty("Referer", "https://music.163.com/")
             conn.inputStream.use { BitmapFactory.decodeStream(it, null, decodeOptions()) }
         }.getOrNull()
-        shrink(raw)
+        val bitmap = shrink(raw)
+        if (bitmap == null) CoverResult.Broken else CoverResult.Ready(bitmap)
     } finally {
         decodePermits.release()
     }
@@ -350,19 +377,44 @@ fun RemoteImage(
         // 各触发一次整屏重组——恰好在最不该分配的两个瞬间。
         // 1.6s 兜底：万一停 scroll 回调没来（滑动中切了页），也不至永远只有占位图。
         withTimeoutOrNull(1_600) { snapshotFlow { scrollingNow.value }.first { !it } }
-        val result = loadImage(url, requestPx)
-        // 贴位图 = 状态写入 + 首次绘制的纹理上传，十几张挤在同一帧就是滑动停手那一下的顿挫。
-        // 这里串行放行，每 ~28ms 只贴一张，观感只是图片依次浮现。
-        imagePublishMutex.withLock {
-            // 贴图是「停手那一下」最贵的动作（状态写入 + 首帧纹理上传），
-            // 这里既给帧探针留归因标记，也把失败记进日志
-            PerfProbe.event(if (result == null) "贴图失败" else "贴图${result.width}x${result.height}")
-            if (result == null) DebugLog.w("img", "取图失败 ${url.substringBefore('?')}")
-            bitmap = result
-            failed = result == null
-            // 一帧一张太密：停手时几张封面会挤进相邻几帧，纹理上传叠起来就是
-            // 探到的那种 150ms+ 顿挫。拉开到 ~72ms，观感只是图片依次浮现。
-            delay(72)
+
+        /** 贴位图 = 状态写入 + 首帧纹理上传，串行放行避免十几张挤在同一帧 */
+        suspend fun publish(next: ImageBitmap?, markFailed: Boolean) {
+            PerfProbe.event(if (next == null) "贴图失败" else "贴图${next.width}x${next.height}")
+            imagePublishMutex.withLock {
+                bitmap = next
+                failed = markFailed
+                // 一帧一张太密：停手时几张封面会叠在相邻几帧里，纹理上传加起来就是
+                // 探到的那种 150ms+ 顿挫。拉开到 ~72ms，观感只是图片依次浮现。
+                delay(72)
+            }
+        }
+
+        // 排不到解码许可就退避重试；只有确实取不到才标失败
+        var attempt = 0
+        while (true) {
+            when (val result = loadImage(url, requestPx)) {
+                is CoverResult.Ready -> {
+                    publish(result.bitmap, markFailed = false)
+                    break
+                }
+
+                is CoverResult.Broken -> {
+                    DebugLog.w("img", "取图失败 ${url.substringBefore('?')}")
+                    publish(null, markFailed = true)
+                    break
+                }
+
+                is CoverResult.Busy -> {
+                    attempt++
+                    if (attempt >= 4) {
+                        // 一直排不到就安静留占位：不标红、不写冷却，下次滚动还会试
+                        DebugLog.w("img", "解码排队超时 ${url.substringBefore('?')}")
+                        break
+                    }
+                    delay(600L * attempt)
+                }
+            }
         }
     }
     val shape = if (circle) CircleShape else RoundedCornerShape(corner)

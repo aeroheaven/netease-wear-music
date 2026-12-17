@@ -138,6 +138,19 @@ object DevServer {
             path == "/ping" -> "pong ${DebugLog.versionName} ${android.os.SystemClock.elapsedRealtime()}" to TEXT
             path == "/logs" -> DebugLog.dump(query["grep"], query["limit"]?.toIntOrNull() ?: 400) to TEXT
             path == "/call" -> callApi(query) to JSON
+            // 远程开关帧率采样：调试时我自己开、自己读结果，不用来回让人点屏幕
+            path == "/perf" -> {
+                val want = query["on"] == "1"
+                PerfProbe.enabled = want
+                DebugLog.i("dev", "远程设置帧率采样 on=$want")
+                "sampling=$want ${PerfProbe.summary()}" to TEXT
+            }
+
+            path == "/logclear" -> {
+                DebugLog.clear()
+                "cleared" to TEXT
+            }
+
             else -> statusJson() to JSON
         }
         val bytes = body.toByteArray()
