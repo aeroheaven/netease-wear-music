@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.aeroheaven.neteasewear.data.NcmBridge
 import com.aeroheaven.neteasewear.data.UpdateInfo
 import com.aeroheaven.neteasewear.ui.Accent
+import com.aeroheaven.neteasewear.ui.UpdateDownloader
 import com.aeroheaven.neteasewear.ui.components.Muted
 import com.aeroheaven.neteasewear.ui.components.WatchScreen
 import com.aeroheaven.neteasewear.ui.mini.Icon
@@ -50,6 +52,12 @@ fun AboutScreen(
     checkingUpdate: Boolean,
     updateError: String?,
     onCheckUpdate: () -> Unit,
+    /** 下载新版（走 Rust 的多线程分段下载） */
+    onDownload: () -> Unit,
+    /** 下载完成后拉起系统安装器 */
+    onInstall: () -> Unit,
+    /** 取消进行中的下载 */
+    onCancel: () -> Unit,
     /** auto / direct / mirror，点一下循环切换 */
     updateSource: String,
     onCycleSource: () -> Unit,
@@ -129,12 +137,64 @@ fun AboutScreen(
             }
 
             update?.takeIf { it.hasUpdate }?.let { info ->
+                val phase = UpdateDownloader.phase
                 InfoCard(
-                    title = "新版 ${info.latest} 说明",
-                    subtitle = info.notes.ifBlank { "（这一版没写说明）" },
-                    action = "复制",
-                    onClick = { onCopy(info.apkUrl) },
+                    title = "新版 ${info.latest} · ${megaBytes(info.apkBytes)}",
+                    subtitle = when (phase) {
+                        UpdateDownloader.Phase.Running ->
+                            "下载中 ${UpdateDownloader.sizeLabel()} · ${UpdateDownloader.parts} 线程并发"
+
+                        UpdateDownloader.Phase.Ready ->
+                            "已下好，点右侧安装（首次会要求允许安装未知应用）"
+
+                        UpdateDownloader.Phase.Failed ->
+                            UpdateDownloader.message ?: "下载失败，可复制直链到手机上装"
+
+                        else -> info.notes.ifBlank { "（这一版没写说明）" }
+                    },
+                    action = when (phase) {
+                        UpdateDownloader.Phase.Running -> "取消"
+                        UpdateDownloader.Phase.Ready -> "安装"
+                        UpdateDownloader.Phase.Failed -> "重试"
+                        else -> "下载"
+                    },
+                    onClick = when (phase) {
+                        UpdateDownloader.Phase.Running -> {
+                            { onCancel() }
+                        }
+
+                        UpdateDownloader.Phase.Ready -> {
+                            { onInstall() }
+                        }
+
+                        else -> {
+                            { onDownload() }
+                        }
+                    },
                 )
+                if (phase == UpdateDownloader.Phase.Running) {
+                    DownloadBar(UpdateDownloader.progress)
+                }
+                if (phase == UpdateDownloader.Phase.Failed || phase == UpdateDownloader.Phase.Ready) {
+                    // 装不上（固件不给授权、没有安装器）时的兜底，不能把用户堵死在这儿
+                    Text(
+                        text = "复制直链到手机下载",
+                        fontSize = 10.sp,
+                        color = Accent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onCopy(info.apkUrl) }
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
+                if (phase == UpdateDownloader.Phase.Ready) {
+                    Text(
+                        text = "安装后会保留登录态与设置（签名一致，覆盖安装）",
+                        fontSize = 9.sp,
+                        color = Muted,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
+                    )
+                }
             }
 
             InfoCard(
@@ -186,6 +246,26 @@ fun AboutScreen(
         }
     }
 }
+
+@Composable
+private fun DownloadBar(progress: Float) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 9.dp)
+            .height(6.dp)
+            .background(Color(0xFF232327), RoundedCornerShape(3.dp)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(progress.coerceIn(0.02f, 1f))
+                .height(6.dp)
+                .background(Accent, RoundedCornerShape(3.dp)),
+        )
+    }
+}
+
+private fun megaBytes(bytes: Long): String = if (bytes <= 0L) "未知大小" else "%.1fMB".format(bytes / 1024.0 / 1024.0)
 
 @Composable
 private fun InfoCard(

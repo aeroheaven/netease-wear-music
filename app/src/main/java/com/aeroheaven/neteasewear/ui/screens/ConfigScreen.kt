@@ -50,6 +50,9 @@ fun ConfigScreen(
     autoFit: Boolean,
     edgeInset: Float,
     listImages: Boolean,
+    /** 冷启动是否回到上次界面。默认关，见 Prefs.restoreOnLaunch */
+    restoreOnLaunch: Boolean = false,
+    onRestoreChange: (Boolean) -> Unit = {},
     /** 最近收到的按键码，用于诊断侧键不发 KEYCODE_BACK 的固件 */
     recentKeys: String,
     likesCount: Int,
@@ -176,6 +179,20 @@ fun ConfigScreen(
                     }
                     Text(
                         text = "默认开。滑动时本来就不会解图，所以开着也不卡；流量紧张或仍觉得卡可以关掉",
+                        fontSize = 9.sp,
+                        color = Muted,
+                    )
+                }
+            }
+
+            item {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = "启动回到上次页面", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Switch(checked = restoreOnLaunch, onCheckedChange = onRestoreChange)
+                    }
+                    Text(
+                        text = "默认关：每次打开都从首页开始。调试某个界面时可以打开，省得每次点进去",
                         fontSize = 9.sp,
                         color = Muted,
                     )

@@ -378,11 +378,14 @@ class NcmRepository(private val prefs: Prefs) {
             val mirror = url.startsWith(MIRROR_PREFIX)
             val tag = root.optString("tag_name").removePrefix("v")
             var apk = ""
+            var apkBytes = 0L
             root.optJSONArray("assets")?.let { assets ->
                 for (i in 0 until assets.length()) {
                     val item = assets.optJSONObject(i) ?: continue
                     if (item.optString("name").endsWith(".apk")) {
                         apk = item.optString("browser_download_url")
+                        // API 给的 size 是校验「下完没有」最省事的方式
+                        apkBytes = item.optLong("size")
                         break
                     }
                 }

@@ -69,6 +69,8 @@ data class UpdateInfo(
     val notes: String,
     /** 这次是从哪个源拿到的：直连 / 镜像 */
     val via: String = "",
+    /** APK 字节数，用来显示进度和校验是否下完 */
+    val apkBytes: Long = 0L,
 )
 
 /** 当前账号 */

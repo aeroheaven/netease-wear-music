@@ -202,6 +202,16 @@ class Prefs(context: Context) {
         set(value) = sp.edit { putString(KEY_SOURCE, value) }
 
     /**
+     * 冷启动是否回到上次退出时的界面。
+     *
+     * 默认**关**：手表每次抬腕进 App 都想从首页开始，而不是被丢回上次没听完的歌词页。
+     * 留着开关是因为调试时它有用（复现某个界面的问题可以直接落回那一页）。
+     */
+    var restoreOnLaunch: Boolean
+        get() = sp.getBoolean(KEY_RESTORE, false)
+        set(value) = sp.edit { putBoolean(KEY_RESTORE, value) }
+
+    /**
      * 开发者模式是否已解锁（关于页连点版本号 5 次）。
      *
      * 存下来是为了「不用每次重装都再点一遍」，而不是为了安全 —— 这个 App 没有
@@ -232,6 +242,7 @@ class Prefs(context: Context) {
         private const val KEY_NAV = "nav_history"
         private const val KEY_RECENT_KEYS = "recent_keys"
         private const val KEY_DEV = "dev_unlocked"
+        private const val KEY_RESTORE = "restore_on_launch"
         private const val KEY_SOURCE = "update_source"
 
         /** 协议版本：改这里就会让所有用户重新确认一次 */

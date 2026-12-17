@@ -13,7 +13,7 @@ use jni::sys::jstring;
 use jni::JNIEnv;
 use serde_json::{json, Map, Value};
 
-use crate::api::{NcmClient, Quality};
+use crate::api::{download_progress, download_to, NcmClient, Quality};
 
 static CLIENT: OnceLock<Mutex<NcmClient>> = OnceLock::new();
 
@@ -30,6 +30,21 @@ fn err(message: impl Into<String>) -> String {
 }
 
 fn dispatch(method: &str, args: &Value) -> String {
+    // 下载必须在拿全局锁之前处理：一次 APK 下载要几十秒，
+    // 若持锁，期间切歌取播放地址、拉封面会一起被卡住（表现为播放中断）。
+    if method == "downloadTo" {
+        let url = args.get("url").and_then(Value::as_str).unwrap_or_default();
+        let path = args.get("path").and_then(Value::as_str).unwrap_or_default();
+        return match download_to(url, path) {
+            Ok((bytes, parts)) => ok(json!({ "bytes": bytes, "parts": parts })),
+            Err(e) => err(e.to_string()),
+        };
+    }
+    // 进度同样是原子读，不需要拿全局锁
+    if method == "downloadProgress" {
+        return ok(json!({ "done": download_progress() }));
+    }
+
     let result = catch_unwind(AssertUnwindSafe(|| -> anyhow::Result<Value> {
         let guard = client();
         let mut client = guard.lock().map_err(|e| anyhow::anyhow!("锁被污染: {e}"))?;

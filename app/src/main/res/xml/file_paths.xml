@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用内更新用：下载好的 APK 放在 cacheDir，
+  拉起系统安装器时只能通过 FileProvider 共享出去（content:// URI）。
+  只暴露 cache 根目录，不暴露 files / external。
+-->
+<paths>
+    <cache-path
+        name="updates"
+        path="." />
+</paths>

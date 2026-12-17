@@ -3,11 +3,16 @@
 //! 提供手表端最常用的一组接口，全部以 `serde_json::Value` 返回，
 //! 具体的字段裁剪在 Kotlin 侧完成，避免 Rust 与 UI 层强耦合。
 
+use std::fs::File;
+use std::io::{Seek, SeekFrom, Write};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, Context, Result};
 use reqwest::blocking::Client;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest::StatusCode;
 use serde_json::{json, Map, Value};
 
 use crate::crypto;
@@ -63,8 +68,214 @@ impl Quality {
     }
 }
 
-pub struct NcmClient {
-    http: Client,
+/// 下载进度（已写盘字节）。跨 JNI 传回调太啰嗦，Kotlin 侧轮询这个原子值即可。
+static DOWNLOAD_DONE: AtomicU64 = AtomicU64::new(0);
+
+/// 分段阈值：太小的文件拆开反而更慢（每段都要重新建连、跑 TLS）
+const MIN_PART_BYTES: u64 = 512 * 1024;
+/// 并发段数。手表 WiFi 单连接的吞吐通常远低于链路带宽（RTT 大、拥塞窗口爬升慢），
+/// 4 段并发实测能快好几倍；再多就只是加剧争抢。
+const DOWNLOAD_THREADS: usize = 4;
+
+pub fn download_progress() -> u64 {
+    DOWNLOAD_DONE.load(Ordering::Relaxed)
+}
+
+struct Probe {
+    size: u64,
+    ranged: bool,
+}
+
+/// 用一次 `Range: bytes=0-0` 同时探明「文件多大」和「能不能分段」。
+///
+/// 不用 HEAD：GitHub 的下载地址会 302 到签名 CDN，各家 CDN 对 HEAD 的处理不一致。
+/// 另外必须显式 `accept-encoding: identity` —— 这个 crate 开了 gzip feature，
+/// 让中间层透明解压的话，Content-Length 与 Range 就不再对应同一份字节。
+fn probe(client: &Client, url: &str) -> Result<Probe> {
+    let resp = client
+        .get(url)
+        .header("accept-encoding", "identity")
+        .header("range", "bytes=0-0")
+        .send()
+        .with_context(|| format!("探测失败: {url}"))?;
+    let status = resp.status();
+    if status == StatusCode::PARTIAL_CONTENT {
+        let cr = resp
+            .headers()
+            .get("content-range")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        // 形如 bytes 0-0/19571078
+        let size = cr
+            .rsplit('/')
+            .next()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or(0);
+        return Ok(Probe { size, ranged: size > 1 });
+    }
+    if !status.is_success() {
+        return Err(anyhow!("HTTP {status}"));
+    }
+    let len = resp
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .unwrap_or(0);
+    Ok(Probe { size: len, ranged: false })
+}
+
+/// 拉一个字节区间并写进共享文件的对应偏移。
+fn fetch_range(
+    client: &Client,
+    url: &str,
+    start: u64,
+    end: u64,
+    file: &Arc<Mutex<File>>,
+    expect: u64,
+) -> Result<()> {
+    let mut resp = client
+        .get(url)
+        .header("accept-encoding", "identity")
+        .header("range", format!("bytes={start}-{end}"))
+        .send()
+        .with_context(|| format!("段 {start}-{end} 请求失败"))?;
+    if resp.status() != StatusCode::PARTIAL_CONTENT {
+        return Err(anyhow!("段 {start}-{end} 返回 {}", resp.status()));
+    }
+    let mut off = start;
+    while let Some(chunk) = resp.chunk()? {
+        let len = chunk.len() as u64;
+        {
+            let mut f = file.lock().map_err(|_| anyhow!("文件锁被污染"))?;
+            f.seek(SeekFrom::Start(off))?;
+            f.write_all(&chunk)?;
+        }
+        off += len;
+        DOWNLOAD_DONE.fetch_add(len, Ordering::Relaxed);
+    }
+    if off - start != expect {
+        return Err(anyhow!("段 {start}-{end} 只收到 {} 字节", off - start));
+    }
+    Ok(())
+}
+
+/// 单线程流式下载（不支持 Range 时的退路）。
+fn download_single(client: &Client, url: &str, path: &str) -> Result<u64> {
+    let mut resp = client
+        .get(url)
+        .header("accept-encoding", "identity")
+        .send()
+        .with_context(|| format!("请求失败: {url}"))?;
+    if !resp.status().is_success() {
+        return Err(anyhow!("HTTP {}", resp.status()));
+    }
+    let file = Arc::new(Mutex::new(
+        File::create(path).with_context(|| format!("无法写入 {path}"))?,
+    ));
+    let mut total = 0u64;
+    while let Some(chunk) = resp.chunk()? {
+        let len = chunk.len() as u64;
+        {
+            let mut f = file.lock().map_err(|_| anyhow!("文件锁被污染"))?;
+            f.write_all(&chunk)?;
+        }
+        total += len;
+        DOWNLOAD_DONE.fetch_add(len, Ordering::Relaxed);
+    }
+    let f = file.lock().map_err(|_| anyhow!("文件锁被污染"))?;
+    f.sync_all()?;
+    Ok(total)
+}
+
+/// 应用内更新的下载，**默认多线程分段**。
+///
+/// 刻意**不复用全局 `NcmClient`**：JNI 分发全程持有那个 Mutex，一次 19MB 的下载要几十秒，
+/// 期间切歌取播放地址、拉封面会全部一起卡住（表现为播放中断）。这里建一个一次性的
+/// blocking Client，同样带内置根证书（webpki-roots），但不碰任何全局状态。
+///
+/// 边收边写盘而不是先进 Vec：手表堆小，19MB 一次性驻留很容易 OOM。
+pub fn download_to(url: &str, path: &str) -> Result<(u64, usize)> {
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err(anyhow!("不支持的 URL: {url}"));
+    }
+    if path.is_empty() {
+        return Err(anyhow!("缺少保存路径"));
+    }
+    let client = Client::builder()
+        .user_agent(UA_ASSET)
+        // 整体超时给足：慢网络下 19MB 可能跑几分钟
+        .timeout(std::time::Duration::from_secs(600))
+        .build()
+        .map_err(|e| anyhow!("构造下载客户端失败: {e}"))?;
+
+    DOWNLOAD_DONE.store(0, Ordering::Relaxed);
+
+    let probe = probe(&client, url)?;
+    let size = probe.size;
+    let parts = if probe.ranged && size >= MIN_PART_BYTES * 2 {
+        (size / MIN_PART_BYTES) as usize
+    } else {
+        0
+    };
+
+    let mut used_parts = 1usize;
+    let got = if parts == 0 {
+        download_single(&client, url, path)?
+    } else {
+        let parts = parts.min(DOWNLOAD_THREADS);
+        used_parts = parts;
+        let file = File::create(path).with_context(|| format!("无法写入 {path}"))?;
+        // 预分配好长度，各线程按偏移并发写，不需要合并临时文件
+        file.set_len(size)?;
+        let shared = Arc::new(Mutex::new(file));
+        let errors: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        {
+            let mut handle = shared.lock().map_err(|_| anyhow!("文件锁被污染"))?;
+            handle.sync_all()?;
+        }
+        std::thread::scope(|scope| {
+            for i in 0..parts {
+                let start = size / parts as u64 * i as u64;
+                let end = if i + 1 == parts { size - 1 } else { size / parts as u64 * (i + 1) as u64 - 1 };
+                let client = client.clone();
+                let file = Arc::clone(&shared);
+                let errors = Arc::clone(&errors);
+                let url = url.to_string();
+                scope.spawn(move || {
+                    if let Err(e) = fetch_range(&client, &url, start, end, &file, end - start + 1) {
+                        if let Ok(mut es) = errors.lock() {
+                            es.push(e.to_string());
+                        }
+                    }
+                });
+            }
+        });
+        let pending = errors.lock().map_err(|_| anyhow!("错误列表被污染"))?;
+        if !pending.is_empty() {
+            let first = pending[0].clone();
+            drop(pending);
+            let _ = std::fs::remove_file(path);
+            return Err(anyhow!("分段下载失败：{first}"));
+        }
+        let mut handle = shared.lock().map_err(|_| anyhow!("文件锁被污染"))?;
+        handle.sync_all()?;
+        size
+    };
+
+    if got < 200_000 {
+        let _ = std::fs::remove_file(path);
+        return Err(anyhow!("下载内容只有 {got} 字节，不像安装包"));
+    }
+    if probe.size > 0 && got != probe.size {
+        let _ = std::fs::remove_file(path);
+        return Err(anyhow!("长度不符：期望 {}，实得 {got}", probe.size));
+    }
+    Ok((got, used_parts))
+}
+
+pub struct NcmClient {    http: Client,
     pub cookie: CookieStore,
     device_id: String,
 }

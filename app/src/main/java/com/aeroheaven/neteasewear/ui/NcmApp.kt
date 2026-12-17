@@ -265,9 +265,13 @@ fun NcmApp(
             feed.loadHome()
             feed.loadMine()
         }
-        // 有存档栈就回到离开的那一页，不是一律跳首页；播放页 / 队列页
-        // 依赖播放状态，队列没了就退到它们的上一层
-        nav.restoreOnBoot(prefs, loggedIn, PlayerHolder.state.value.current != null)
+        // 默认每次打开都从首页开始（抬腕进 App 不该被丢回上次没听完的歌词页）。
+        // 设置页里有个「启动回到上次页面」开关，调试时想直接落回某一页可以打开它。
+        if (prefs.restoreOnLaunch) {
+            nav.restoreOnBoot(prefs, loggedIn, PlayerHolder.state.value.current != null)
+        } else {
+            nav.reset(if (loggedIn) Screen.Home else Screen.Login)
+        }
         booting = false
     }
 
@@ -594,6 +598,25 @@ fun NcmApp(
                         checkUpdate()
                     }
                 },
+                onDownload = {
+                    val info = updateInfo
+                    if (info == null) {
+                        checkUpdate()
+                    } else if (info.apkUrl.isBlank()) {
+                        toast("这个版本没有安装包地址，去 Releases 页看看")
+                    } else {
+                        UpdateDownloader.start(context, info.apkUrl, info.latest, info.apkBytes)
+                        toast("开始下载（分段并发）…")
+                    }
+                },
+                onInstall = {
+                    val note = UpdateDownloader.install(context)
+                    if (note != null) toast(note) else toast("已打开安装器")
+                },
+                onCancel = {
+                    UpdateDownloader.cancel(context)
+                    toast("已取消下载")
+                },
                 updateSource = updateSource,
                 onCycleSource = {
                     updateSource = when (updateSource) {
@@ -697,6 +720,11 @@ fun NcmApp(
                 autoFit = autoFit,
                 edgeInset = edgeInset,
                 listImages = listImages,
+                restoreOnLaunch = prefs.restoreOnLaunch,
+                onRestoreChange = {
+                    prefs.restoreOnLaunch = it
+                    toast(if (it) "下次打开会回到上次的界面" else "下次打开从首页开始")
+                },
                 recentKeys = prefs.recentKeys,
                 likesCount = if (LikesHolder.synced) LikesHolder.ids.size else -1,
                 likesLoading = feed.likesLoading,
