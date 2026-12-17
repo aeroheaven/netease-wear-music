@@ -245,9 +245,13 @@ fun FeatureCard(
                 .fillMaxWidth()
                 .height(70.dp)
                 .background(
-                    Brush.linearGradient(
-                        listOf(tint.copy(alpha = 0.46f), tint.copy(alpha = 0.10f)),
-                    ),
+                    // brush 按 tint 缓存：横向滑动时每帧重建渐变对象 + 重新生成 shader，
+                    // 五张卡叠起来就是白扔的开销
+                    remember(tint) {
+                        Brush.linearGradient(
+                            listOf(tint.copy(alpha = 0.46f), tint.copy(alpha = 0.10f)),
+                        )
+                    },
                 ),
         ) {
             Icon(

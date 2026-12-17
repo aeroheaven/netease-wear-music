@@ -44,7 +44,7 @@ object PerfProbe {
     var enabled by mutableStateOf(false)
 
     /** 采样窗口长度，到点自己停，省得忘了关一直刷屏 */
-    private const val WINDOW_MS = 12_000L
+    internal const val WindowMs = 12_000L
 
     fun report(frames: Int, slow: Int, worstMs: Long) {
         this.frames = frames
@@ -69,13 +69,15 @@ object PerfProbe {
 fun PerfProbeHost() {
     LaunchedEffect(PerfProbe.enabled) {
         if (!PerfProbe.enabled) return@LaunchedEffect
-        val start = withFrameMillis()
         var last = 0L
+        var start = 0L
         var count = 0
         var slowCount = 0
         var worst = 0L
         while (true) {
-            val now = withFrameMillis()
+            // withFrameMillis 必须给 lambda：参数就是这一帧的时间线（ms）
+            val now = withFrameMillis { it }
+            if (start == 0L) start = now
             if (last != 0L) {
                 val delta = now - last
                 if (delta > 33L) {
@@ -87,9 +89,9 @@ fun PerfProbeHost() {
                 if (count % 45 == 0) PerfProbe.report(count, slowCount, worst)
             }
             last = now
-            if (now - start > WINDOW_MS) {
+            if (now - start > PerfProbe.WindowMs) {
                 PerfProbe.report(count, slowCount, worst)
-                enabled = false
+                PerfProbe.enabled = false
                 break
             }
         }
