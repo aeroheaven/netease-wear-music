@@ -68,7 +68,7 @@ fun AboutScreen(
                 modifier = Modifier
                     .padding(top = 8.dp)
                     .size(46.dp)
-                    .background(RoundedCornerShape(14.dp), Color(0xFF1B2430)),
+                    .background(Color(0xFF1B2430), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(MiuixIcons.Music, null, tint = Accent, modifier = Modifier.size(24.dp))
