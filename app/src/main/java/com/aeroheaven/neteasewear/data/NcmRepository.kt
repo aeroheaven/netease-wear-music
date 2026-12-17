@@ -13,6 +13,10 @@ import org.json.JSONObject
 class NcmRepository(private val prefs: Prefs) {
 
     companion object {
+        /** 检查更新用的 Releases 接口（GitHub 公开 API，不需要 token） */
+        private const val UPDATE_URL =
+            "https://api.github.com/repos/aeroheaven/netease-wear-music/releases/latest"
+
         /** 取不到地址时的降档顺序 */
         private val QUALITY_FALLBACK = mapOf(
             "hires" to listOf("lossless", "exhigh", "standard"),
@@ -21,6 +25,14 @@ class NcmRepository(private val prefs: Prefs) {
             "higher" to listOf("standard"),
         )
     }
+
+    /**
+     * 诊断输出。由界面层注入（见 NcmApp），这样 data 包不会反向依赖 ui 包。
+     *
+     * 接口耗时是排查卡顿的第一现场：哪个 action 跑了 800ms、哪个在批量报 -462，
+     * 有了这行就有答案。
+     */
+    var trace: (level: String, tag: String, msg: String) -> Unit = { _, _, _ -> }
 
     // ------------------------------------------------------------------ 基础
 
@@ -33,7 +45,16 @@ class NcmRepository(private val prefs: Prefs) {
 
     private suspend fun call(method: String, block: JSONObject.() -> Unit = {}): JSONObject =
         withContext(Dispatchers.IO) {
-            unwrap(NcmBridge.call(method, JSONObject().apply(block)))
+            val started = android.os.SystemClock.elapsedRealtime()
+            val result = runCatching { unwrap(NcmBridge.call(method, JSONObject().apply(block))) }
+            val cost = android.os.SystemClock.elapsedRealtime() - started
+            result.onSuccess {
+                trace("I", "net", "$method ${cost}ms")
+                if (cost >= 1200) trace("W", "net", "$method 偏慢 ${cost}ms")
+            }.onFailure {
+                trace("E", "net", "$method 失败 ${cost}ms ${it.message}")
+            }
+            result.getOrThrow()
         }
 
     private fun code(data: JSONObject): Int = data.optInt("code", 200)
@@ -315,6 +336,55 @@ class NcmRepository(private val prefs: Prefs) {
             }
         }
         return out
+    }
+
+    /**
+     * 检查 GitHub Releases 的最新版本。
+     *
+     * 走 Rust 的 `fetchBytes` 而不是 HttpURLConnection：那条路用的是内置根证书，
+     * 不受杂牌固件信任库 / 代理篡改的影响。这个请求与网易无关，不带 cookie。
+     */
+    suspend fun latestRelease(currentVersion: String): UpdateInfo {
+        val bytes = withContext(Dispatchers.IO) {
+            runCatching { NcmBridge.fetchBytes(UPDATE_URL) }.getOrNull()
+        } ?: throw NcmException("检查失败：连不上 GitHub（网络或被墙）")
+        val root = runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }
+            .getOrElse { throw NcmException("检查失败：返回不是 JSON") }
+        val tag = root.optString("tag_name").removePrefix("v")
+        var apk = ""
+        root.optJSONArray("assets")?.let { assets ->
+            for (i in 0 until assets.length()) {
+                val item = assets.optJSONObject(i) ?: continue
+                if (item.optString("name").endsWith(".apk")) {
+                    apk = item.optString("browser_download_url")
+                    break
+                }
+            }
+        }
+        val notes = root.optString("body")
+            .lines()
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .joinToString(" ")
+            .take(200)
+        return UpdateInfo(
+            latest = tag.ifBlank { currentVersion },
+            hasUpdate = tag.isNotBlank() && versionGreater(tag, currentVersion),
+            apkUrl = apk,
+            notes = notes,
+        )
+    }
+
+    /** 逐段数字比较：1.9.12 > 1.9.9 */
+    private fun versionGreater(a: String, b: String): Boolean {
+        val left = a.removePrefix("v").split('.').map { it.trim().toIntOrNull() ?: 0 }
+        val right = b.removePrefix("v").split('.').map { it.trim().toIntOrNull() ?: 0 }
+        val size = maxOf(left.size, right.size)
+        for (i in 0 until size) {
+            val l = left.getOrElse(i) { 0 }
+            val r = right.getOrElse(i) { 0 }
+            if (l != r) return l > r
+        }
+        return false
     }
 
     suspend fun comments(songId: Long, offset: Int = 0, limit: Int = 30): List<Comment> {

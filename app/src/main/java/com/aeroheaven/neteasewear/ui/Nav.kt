@@ -27,6 +27,8 @@ sealed interface Screen {
     data object Playlists : Screen
     data object MyPlaylists : Screen
     data object Queue : Screen
+    data object About : Screen
+    data object Dev : Screen
 }
 
 /** 网易云官方的三个榜单 id */
@@ -49,6 +51,8 @@ internal fun screenFromTag(tag: String): Screen? = when (tag) {
     "Playlists" -> Screen.Playlists
     "MyPlaylists" -> Screen.MyPlaylists
     "Queue" -> Screen.Queue
+    "About" -> Screen.About
+    "Dev" -> Screen.Dev
     else -> null
 }
 
@@ -74,6 +78,7 @@ object Nav {
     fun push(screen: Screen) {
         // 同一屏不重复入栈：连点几首歌会堆出一串 Player，返回时看起来像「按了没反应」
         if (current == screen) return
+        DebugLog.i("nav", "${current.tag} → ${screen.tag}")
         stack.add(current)
         current = screen
     }

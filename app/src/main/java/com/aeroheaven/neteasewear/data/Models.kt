@@ -60,6 +60,15 @@ data class SearchResult(
     val isEmpty: Boolean get() = songs.isEmpty() && playlists.isEmpty() && artists.isEmpty() && albums.isEmpty()
 }
 
+/** 检查更新的结果 */
+data class UpdateInfo(
+    val latest: String,
+    val hasUpdate: Boolean,
+    val apkUrl: String,
+    /** Release 正文的前几行，够在表盘上说明「为什么要更」*/
+    val notes: String,
+)
+
 /** 当前账号 */
 data class Profile(
     val uid: String,

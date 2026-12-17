@@ -192,6 +192,16 @@ class Prefs(context: Context) {
     private fun clean(value: String): String =
         value.replace('|', ' ').replace('\n', ' ').replace('\r', ' ').trim()
 
+    /**
+     * 开发者模式是否已解锁（关于页连点版本号 5 次）。
+     *
+     * 存下来是为了「不用每次重装都再点一遍」，而不是为了安全 —— 这个 App 没有
+     * 需要防的用户，解锁后也只是多两个入口。
+     */
+    var devUnlocked: Boolean
+        get() = sp.getBoolean(KEY_DEV, false)
+        set(value) = sp.edit { putBoolean(KEY_DEV, value) }
+
     fun clear() = sp.edit { clear() }
 
     companion object {
@@ -212,6 +222,7 @@ class Prefs(context: Context) {
         private const val RECENT_MAX = 40
         private const val KEY_NAV = "nav_history"
         private const val KEY_RECENT_KEYS = "recent_keys"
+        private const val KEY_DEV = "dev_unlocked"
 
         /** 协议版本：改这里就会让所有用户重新确认一次 */
         const val TERMS_VERSION = 1

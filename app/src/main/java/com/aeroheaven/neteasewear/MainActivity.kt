@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import com.aeroheaven.neteasewear.data.NcmRepository
 import com.aeroheaven.neteasewear.data.Prefs
 import com.aeroheaven.neteasewear.player.PlayerHolder
+import com.aeroheaven.neteasewear.ui.DebugLog
 import com.aeroheaven.neteasewear.ui.NcmApp
 import com.aeroheaven.neteasewear.ui.Nav
 import com.aeroheaven.neteasewear.ui.NcmTheme
@@ -64,6 +65,14 @@ class MainActivity : ComponentActivity() {
                 }
             },
         )
+
+        // 诊断日志要版本与设备信息，趁 setContent 之前注入（第一条 boot 记录就在这）
+        runCatching {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            @Suppress("DEPRECATION")
+            val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else info.versionCode
+            DebugLog.init(this, info.versionName ?: "?", code)
+        }
 
         setContent {
             var uiScale by remember { mutableStateOf(prefs.uiScale) }
@@ -127,7 +136,11 @@ class MainActivity : ComponentActivity() {
      */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         // 诊断：记下按过的键，设置页可查（杂牌固件的侧键键值各家不同）
-        if (event.repeatCount == 0) prefs.noteKey(keyCode)
+        // 诊断：记下按过的键，设置页可查（杂牌固件的侧键键值各家不同），日志里也留一条
+        if (event.repeatCount == 0) {
+            prefs.noteKey(keyCode)
+            DebugLog.i("key", KeyEvent.keyCodeToString(keyCode))
+        }
         if (isCustomBackKey(keyCode) && event.repeatCount == 0) {
             customBackConsumed = Nav.handleSystemBack()
             if (customBackConsumed) return true

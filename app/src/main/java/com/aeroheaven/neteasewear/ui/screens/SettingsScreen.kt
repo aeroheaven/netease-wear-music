@@ -83,6 +83,8 @@ fun SettingsScreen(
     /** 「我喜欢的音乐」：内容完全来自账号接口 */
     onOpenLiked: () -> Unit = {},
     onOpenTerms: () -> Unit,
+    /** 关于页（版本号 / 检查更新 / 开发者模式入口）。原来这行是 onClick = {} 的死入口 */
+    onOpenAbout: () -> Unit = {},
     onOpenCloud: () -> Unit,
     onOpenRecent: () -> Unit,
     /** 清掉封面缓存，图片加载不出来时自救 */
@@ -334,9 +336,9 @@ fun SettingsScreen(
             item {
                 NavRow(
                     title = "关于",
-                    subtitle = "手表版 · Miuix UI + Rust 核心",
+                    subtitle = "版本号 · 检查更新 · 协议 · 开发者模式",
                     leading = { Icon(MiuixIcons.Info, null, tint = Muted, modifier = Modifier.size(17.dp)) },
-                    onClick = {},
+                    onClick = onOpenAbout,
                 )
             }
 

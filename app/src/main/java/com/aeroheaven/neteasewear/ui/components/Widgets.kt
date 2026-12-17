@@ -83,7 +83,9 @@ import top.yukonga.miuix.kmp.icon.extended.Music
 import com.aeroheaven.neteasewear.data.NcmBridge
 import com.aeroheaven.neteasewear.data.Song
 import com.aeroheaven.neteasewear.ui.Accent
+import com.aeroheaven.neteasewear.ui.DebugLog
 import com.aeroheaven.neteasewear.ui.LikesHolder
+import com.aeroheaven.neteasewear.ui.PerfProbe
 import com.aeroheaven.neteasewear.ui.LocalEdgeInset
 import com.aeroheaven.neteasewear.ui.LocalLoadListImages
 import com.aeroheaven.neteasewear.ui.SurfaceLow
@@ -284,12 +286,12 @@ private const val ASSET_UA = "NeteaseMusic/9.0.75(3010750) Android14;Model:Wear;
 private fun shrink(source: Bitmap?): ImageBitmap? {
     if (source == null) return null
     val target = 480
-    if (source.width <= target && source.height <= target) return source.asImageBitmap()
+    if (source.width <= target && source.height <= target) return uploadReady(source)
     var sample = 1
     while (source.width / (sample * 2) >= target && source.height / (sample * 2) >= target) {
         sample *= 2
     }
-    if (sample <= 1) return source.asImageBitmap()
+    if (sample <= 1) return uploadReady(source)
     val scaled = Bitmap.createScaledBitmap(
         source,
         (source.width / sample).coerceAtLeast(1),
@@ -297,7 +299,18 @@ private fun shrink(source: Bitmap?): ImageBitmap? {
         true,
     )
     if (scaled !== source) source.recycle()
-    return scaled.asImageBitmap()
+    return uploadReady(scaled)
+}
+
+/**
+ * 在 IO 线程就把 GPU 纹理准备好再交给组合。
+ *
+ * 不做这步的话，位图要等到**渲染那一帧**才上传纹理：滑动停手时几张封面同时上屏，
+ * 上传全部挤进同一帧，就是探到的那种一次性 150ms+ 顿挫（而不是整体画不动）。
+ */
+private fun uploadReady(bitmap: Bitmap): ImageBitmap {
+    runCatching { bitmap.prepareToDraw() }
+    return bitmap.asImageBitmap()
 }
 
 /** 极简网络图片（手表上封面只有几十像素，不值得引入完整图片库） */
@@ -341,9 +354,15 @@ fun RemoteImage(
         // 贴位图 = 状态写入 + 首次绘制的纹理上传，十几张挤在同一帧就是滑动停手那一下的顿挫。
         // 这里串行放行，每 ~28ms 只贴一张，观感只是图片依次浮现。
         imagePublishMutex.withLock {
+            // 贴图是「停手那一下」最贵的动作（状态写入 + 首帧纹理上传），
+            // 这里既给帧探针留归因标记，也把失败记进日志
+            PerfProbe.event(if (result == null) "贴图失败" else "贴图${result.width}x${result.height}")
+            if (result == null) DebugLog.w("img", "取图失败 ${url.substringBefore('?')}")
             bitmap = result
             failed = result == null
-            delay(28)
+            // 一帧一张太密：停手时几张封面会挤进相邻几帧，纹理上传叠起来就是
+            // 探到的那种 150ms+ 顿挫。拉开到 ~72ms，观感只是图片依次浮现。
+            delay(72)
         }
     }
     val shape = if (circle) CircleShape else RoundedCornerShape(corner)
@@ -402,6 +421,9 @@ fun WatchScreen(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val edge = LocalEdgeInset.current
+    // 每次进页面记一条。切页首帧的冷组合是 100ms+ 顿挫的常见来源，
+    // 有这条才能区分「滑动卡」和「进页面卡」
+    LaunchedEffect(title) { DebugLog.i("ui", "组合:${title ?: "(无标题)"}") }
     Column(
         modifier = Modifier
             .fillMaxSize()

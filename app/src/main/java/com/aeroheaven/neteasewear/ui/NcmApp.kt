@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,10 +20,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aeroheaven.neteasewear.data.Album
 import com.aeroheaven.neteasewear.data.Artist
+import com.aeroheaven.neteasewear.ui.screens.AboutScreen
+import com.aeroheaven.neteasewear.ui.screens.DevScreen
+import com.aeroheaven.neteasewear.data.UpdateInfo
 import com.aeroheaven.neteasewear.ui.screens.SearchType
 import com.aeroheaven.neteasewear.data.Comment
 import com.aeroheaven.neteasewear.data.NcmBridge
@@ -116,6 +123,30 @@ fun NcmApp(
     /** 当前歌曲列表来自哪个歌单，心动模式需要它 */
     var currentPlaylistId by remember { mutableStateOf(0L) }
 
+    // ---- 关于页 / 开发者模式 ----
+    /** 检查结果：null 表示还没检查过 */
+    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updateChecking by remember { mutableStateOf(false) }
+    var updateError by remember { mutableStateOf<String?>(null) }
+    /** 关于页版本号连点计数，5 次解锁开发者模式 */
+    var versionTaps by remember { mutableIntStateOf(0) }
+    var devUnlocked by remember { mutableStateOf(prefs.devUnlocked) }
+
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+
+    // 诊断输出接线。组合期直接赋值（幂等）而不是放 LaunchedEffect：
+    // repo.init() 也在 effect 里跑，两者先后不确定，第一条日志可能就丢了。
+    // 仓储层因此不用反向依赖 ui 包，只留一个回调口子。
+    repo.trace = { level, tag, msg ->
+        when (level) {
+            "E" -> DebugLog.e(tag, msg)
+            "W" -> DebugLog.w(tag, msg)
+            else -> DebugLog.i(tag, msg)
+        }
+    }
+    DevServer.attach(prefs, context)
+
     val playerState by PlayerHolder.state.collectAsState()
 
     // 轮询：播放中只刷「进度流」（200ms，播放页/迷你条各自订阅，不会带动整棵树重组）；
@@ -165,6 +196,45 @@ fun NcmApp(
 
     fun toast(text: String) {
         message = text
+    }
+
+    /** 复制到剪贴板。手表上没键盘，「发给我」基本靠复制 + 手机粘贴 */
+    fun copyText(text: String) {
+        val ok = runCatching { clipboard.setText(AnnotatedString(text)) }.isSuccess
+        if (!ok) {
+            // 某些固件的剪贴板服务不可用，至少让用户看见开头
+            toast("复制失败，可手抄：${text.take(40)}…")
+        }
+    }
+
+    /**
+     * 检查更新：读 GitHub 的 latest release（与网易接口无关，不带 cookie）。
+     *
+     * 表盘上没法下载 APK，所以发现新版就直接把直链塞进剪贴板并 toast 说明，
+     * 失败原因原样显示 —— 静默失败是最没用的反馈。
+     */
+    fun checkUpdate() {
+        if (updateChecking) return
+        updateChecking = true
+        updateError = null
+        scope.launch {
+            runCatching { repo.latestRelease(DebugLog.versionName.ifBlank { "0" }) }
+                .onSuccess { info ->
+                    updateInfo = info
+                    DebugLog.i("update", "latest=${info.latest} hasUpdate=${info.hasUpdate} apk=${info.apkUrl.isNotBlank()}")
+                    if (info.hasUpdate) {
+                        if (info.apkUrl.isNotBlank()) copyText(info.apkUrl)
+                        toast("发现新版 ${info.latest}，直链已复制")
+                    } else {
+                        toast("当前已是最新版本")
+                    }
+                }
+                .onFailure {
+                    updateError = it.message ?: "检查失败"
+                    DebugLog.e("update", "检查失败 ${it.message}")
+                }
+            updateChecking = false
+        }
     }
 
     // 未同意协议前不发任何网络请求；同意后这个 effect 会重跑
@@ -506,6 +576,46 @@ fun NcmApp(
                 )
             }
 
+            Screen.About -> AboutScreen(
+                versionName = DebugLog.versionName,
+                versionCode = DebugLog.versionCode,
+                update = updateInfo,
+                checkingUpdate = updateChecking,
+                updateError = updateError,
+                onCheckUpdate = {
+                    val found = updateInfo
+                    if (found != null && found.hasUpdate && found.apkUrl.isNotBlank()) {
+                        copyText(found.apkUrl)
+                        toast("新版直链已复制，去手机上下载")
+                    } else {
+                        checkUpdate()
+                    }
+                },
+                onOpenTerms = { showingTerms = true },
+                devUnlocked = devUnlocked,
+                onVersionTap = {
+                    versionTaps++
+                    DebugLog.i("ui", "连点版本号 第 $versionTaps 次")
+                    when {
+                        devUnlocked -> toast("开发者模式已解锁，在本页最下方")
+                        versionTaps >= 5 -> {
+                            devUnlocked = true
+                            prefs.devUnlocked = true
+                            toast("开发者模式已解锁，在本页最下方")
+                        }
+                        else -> toast("再点 ${5 - versionTaps} 次解锁开发者模式")
+                    }
+                },
+                onOpenDev = { nav.push(Screen.Dev) },
+                onCopy = { copyText(it); toast("已复制") },
+                onBack = { nav.pop() },
+            )
+
+            Screen.Dev -> DevScreen(
+                onCopy = { copyText(it); toast("已复制") },
+                onBack = { nav.pop() },
+            )
+
             Screen.Mine -> SettingsScreen(
                 nickname = prefs.nickname,
                 uid = prefs.uid,
@@ -533,6 +643,7 @@ fun NcmApp(
                 screenWidthDp = screenWidthDp,
                 screenHeightDp = screenHeightDp,
                 onOpenLiked = { openLiked() },
+                onOpenAbout = { nav.push(Screen.About) },
                 onOpenMyPlaylists = {
                     feed.loadMine()
                     nav.push(Screen.MyPlaylists)
